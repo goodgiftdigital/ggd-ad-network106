@@ -6,14 +6,14 @@ import {
   formatLegacyDirectResponse,
   isGemmaModel,
   normalizeSelectedVixoraModel,
-} from './vixoraModels';
+} from './vixoraModels.ts';
 
 export {
   DEFAULT_VIXORA_MODEL,
   VIXORA_CHAT_MODELS,
   formatLegacyDirectResponse,
   isGemmaModel,
-} from './vixoraModels';
+} from './vixoraModels.ts';
 
 export const MISSING_GEMINI_API_KEY_MESSAGE =
   'GEMINI_API_KEY is not configured. Add GEMINI_API_KEY in Vercel Project Settings -> Environment Variables (or your environment Secrets) and redeploy or restart the server.';

@@ -32,16 +32,22 @@ const AICampaignAssistant: React.FC<Props> = ({ currentTitle, currentDescription
   const [goal, setGoal] = useState("");
   const [loading, setLoading] = useState(false);
   const [out, setOut] = useState<AISuggestions | null>(null);
+  const [timing, setTiming] = useState<{ total: number; session: number; request: number } | null>(null);
 
   const run = async () => {
     if (!product.trim() && !currentTitle) { toast.error("Tell the assistant what you're promoting"); return; }
     setLoading(true);
+    const startedAt = Date.now();
+    let sessionMs = 0;
     try {
+      const sessionStartedAt = Date.now();
       const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
+      sessionMs = Date.now() - sessionStartedAt;
       if (sessionError) throw sessionError;
       const accessToken = sessionData.session?.access_token;
       if (!accessToken) throw new Error("Please sign in again to use GGD AI.");
 
+      const requestStartedAt = Date.now();
       const response = await fetch("https://dpbhnvqnlgskcehuknpa.supabase.co/functions/v1/ggd-ai", {
         method: "POST",
         headers: {
@@ -52,10 +58,13 @@ const AICampaignAssistant: React.FC<Props> = ({ currentTitle, currentDescription
         body: JSON.stringify({ product, goal, currentTitle, currentDescription, analytics }),
       });
       const data = await response.json();
+      const requestMs = Date.now() - requestStartedAt;
+      setTiming({ total: Date.now() - startedAt, session: sessionMs, request: requestMs });
       if (!response.ok || data?.ok === false) throw new Error(data?.error || "GGD AI request failed");
       setOut(data as AISuggestions);
       toast.success("Gemini suggestions ready");
     } catch (e: any) {
+      setTiming({ total: Date.now() - startedAt, session: sessionMs, request: Math.max(0, Date.now() - startedAt - sessionMs) });
       toast.error(e?.message || "GGD AI is unavailable right now");
     } finally { setLoading(false); }
   };
@@ -83,6 +92,8 @@ const AICampaignAssistant: React.FC<Props> = ({ currentTitle, currentDescription
           {loading ? <Loader2 className="h-5 w-5 mr-2 animate-spin" /> : <Wand2 className="h-5 w-5 mr-2" />}
           {loading ? "Thinking…" : "Get AI suggestions"}
         </Button>
+
+        {timing && <p className="text-xs text-muted-foreground text-center">Last response: {(timing.total / 1000).toFixed(1)}s · Session {(timing.session / 1000).toFixed(1)}s · AI request {(timing.request / 1000).toFixed(1)}s</p>}
 
         {out && (
           <div className="space-y-3 pt-1">

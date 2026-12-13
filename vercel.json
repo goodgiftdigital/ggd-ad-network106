@@ -1,43 +1,19 @@
 {
   "rewrites": [
-    {
-      "source": "/api/vixora",
-      "destination": "/api/vixora"
-    },
-    {
-      "source": "/api/vixora/(.*)",
-      "destination": "/api/vixora"
-    },
-    {
-      "source": "/api/ai/vixora-agent",
-      "destination": "/api/vixora"
-    },
-    {
-      "source": "/api/ai/generate",
-      "destination": "/api/vixora"
-    },
-    {
-      "source": "/api/ai/coach-strategy",
-      "destination": "/api/vixora"
-    },
-    {
-      "source": "/api/public/v1/ai/(.*)",
-      "destination": "/api/vixora"
-    },
-    {
-      "source": "/api/public/v1/audio/tts",
-      "destination": "/api/vixora"
-    },
-    {
-      "source": "/api/audio/tts",
-      "destination": "/api/vixora"
-    },
-    {
-      "source": "/((?!api/).*)",
-      "destination": "/api/social-preview?path=/$1"
-    }
+    { "source": "/api/vixora", "destination": "/api/vixora" },
+    { "source": "/api/vixora/(.*)", "destination": "/api/vixora" },
+    { "source": "/api/ai/vixora-agent", "destination": "/api/vixora" },
+    { "source": "/api/ai/generate", "destination": "/api/vixora" },
+    { "source": "/api/ai/coach-strategy", "destination": "/api/vixora" },
+    { "source": "/api/public/v1/ai/(.*)", "destination": "/api/vixora" },
+    { "source": "/api/public/v1/audio/tts", "destination": "/api/vixora" },
+    { "source": "/api/audio/tts", "destination": "/api/vixora" },
+    { "source": "/((?!api/).*)", "destination": "/api/social-preview?path=/$1" }
   ],
   "functions": {
+    "api/vixora.ts": {
+      "includeFiles": "src/lib/**/*.ts"
+    },
     "api/social-preview.ts": {
       "includeFiles": "dist/index.html"
     }

@@ -37,15 +37,26 @@ const AICampaignAssistant: React.FC<Props> = ({ currentTitle, currentDescription
     if (!product.trim() && !currentTitle) { toast.error("Tell the assistant what you're promoting"); return; }
     setLoading(true);
     try {
-      const { data, error } = await supabase.functions.invoke("ai-campaign-assistant", {
-        body: { product, goal, currentTitle, currentDescription, analytics },
+      const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
+      if (sessionError) throw sessionError;
+      const accessToken = sessionData.session?.access_token;
+      if (!accessToken) throw new Error("Please sign in again to use GGD AI.");
+
+      const response = await fetch("https://dpbhnvqnlgskcehuknpa.supabase.co/functions/v1/ggd-ai", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "apikey": "sb_publishable_VfRL2yM6BhArghnOAJ6D7g_0oLUxgwj",
+          "Authorization": `Bearer ${accessToken}`,
+        },
+        body: JSON.stringify({ product, goal, currentTitle, currentDescription, analytics }),
       });
-      if (error) throw error;
-      if ((data as any)?.error) { toast.error((data as any).error); return; }
+      const data = await response.json();
+      if (!response.ok || data?.ok === false) throw new Error(data?.error || "GGD AI request failed");
       setOut(data as AISuggestions);
-      toast.success("Suggestions ready");
+      toast.success("Gemini suggestions ready");
     } catch (e: any) {
-      toast.error(e?.message || "AI assistant unavailable right now");
+      toast.error(e?.message || "GGD AI is unavailable right now");
     } finally { setLoading(false); }
   };
 

@@ -698,24 +698,6 @@ export const FEATURE_REGISTRY: FeatureDefinition[] = [
     description: 'Exposes the dedicated Vixora AI Growth Tools tab inside the Marketing Apps Marketplace.',
     keywords: ['Vixora Tools', 'AI Growth Tools'],
   },
-  {
-    key: 'brand_jingle_studio',
-    label: 'Nigerian Brand Jingle Studio',
-    group: 'AI & Automation',
-    defaultState: false,
-    canDisable: true,
-    description: 'Dedicated tool page allowing businesses to turn their saved brand details into a Nigerian radio/WhatsApp audio jingle. Off by default until switched on by Admin; Admins can always access and use it inside Admin Portal.',
-    navTabIds: ['jingle-studio', 'brand-jingle'],
-    routes: ['/jingle-studio'],
-    keywords: [
-      'Brand Jingle Studio',
-      'Nigerian Jingle',
-      'Brand Jingle',
-      'Jingle Studio',
-      'Audio Jingle',
-    ],
-  },
-
   // --- MARKETPLACE & GROWTH ---
   {
     key: 'marketing_apps_marketplace',
@@ -985,14 +967,6 @@ export const MENU_TOGGLE_REGISTRY: MenuToggleDefinition[] = [
     navTabId: 'marketplace',
   },
   {
-    key: 'nav_jingle_studio',
-    label: 'Brand Jingle Studio',
-    section: 'Discover & Market',
-    defaultState: false,
-    description: 'Discover navigation item for Nigerian Brand Jingle Studio tool page',
-    navTabId: 'jingle-studio',
-  },
-  {
     key: 'nav_directory',
     label: 'Business Directory',
     section: 'Discover & Market',
@@ -1246,7 +1220,6 @@ export const WHATSAPP_SYNDICATE_FOCUS_PRESET: Record<string, boolean> = {
   link_shortener: false,
   ggd_ai_chat: false,
   realtime_search: false,
-  brand_jingle_studio: false,
   marketing_apps_marketplace: false,
   cpa_marketing: false,
   premium_vip_upgrade: false,
@@ -1282,7 +1255,6 @@ export const FEATURE_LEGACY_ALIASES: Record<string, string[]> = {
   syndicate_portal: ['nav_syndicate', 'syndicate'],
   featured_slider: ['slides'],
   blog_creator: ['blogmate_ai', 'create_blog', 'blog'],
-  brand_jingle_studio: ['nigerian_jingle', 'jingle_studio', 'brand_jingle'],
 };
 
 /**
@@ -1312,7 +1284,6 @@ export const FEATURE_NAV_KEYS: Record<string, string[]> = {
   wallet_transfer: ['nav_transfer'],
   vixora_business_agent: ['nav_business_ai_agent'],
   blog_creator: ['create_blog', 'nav_blog'],
-  brand_jingle_studio: ['nav_jingle_studio'],
 };
 
 const LEGACY_TO_CANONICAL: Record<string, string> = {};

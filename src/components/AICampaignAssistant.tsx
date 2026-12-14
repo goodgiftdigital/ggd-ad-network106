@@ -6,7 +6,7 @@ import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Sparkles, Loader2, Wand2, Target, Coins, CalendarClock, Lightbulb } from "lucide-react";
 import { toast } from "sonner";
-import { supabase } from "@/integrations/supabase/client";
+import { callGgdAiGateway } from "@/lib/ggdAiGateway";
 
 export interface AISuggestions {
   headlines?: string[];
@@ -40,27 +40,10 @@ const AICampaignAssistant: React.FC<Props> = ({ currentTitle, currentDescription
     const startedAt = Date.now();
     let sessionMs = 0;
     try {
-      const sessionStartedAt = Date.now();
-      const { data: sessionData, error: sessionError } = await supabase.auth.getSession();
-      sessionMs = Date.now() - sessionStartedAt;
-      if (sessionError) throw sessionError;
-      const accessToken = sessionData.session?.access_token;
-      if (!accessToken) throw new Error("Please sign in again to use GGD AI.");
-
-      const requestStartedAt = Date.now();
-      const response = await fetch("https://dpbhnvqnlgskcehuknpa.supabase.co/functions/v1/ggd-ai", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "apikey": "sb_publishable_VfRL2yM6BhArghnOAJ6D7g_0oLUxgwj",
-          "Authorization": `Bearer ${accessToken}`,
-        },
-        body: JSON.stringify({ product, goal, currentTitle, currentDescription, analytics }),
-      });
-      const data = await response.json();
-      const requestMs = Date.now() - requestStartedAt;
-      setTiming({ total: Date.now() - startedAt, session: sessionMs, request: requestMs });
-      if (!response.ok || data?.ok === false) throw new Error(data?.error || "GGD AI request failed");
+      const { data, totalMs, requestMs } = await callGgdAiGateway<AISuggestions>(
+        { product, goal, currentTitle, currentDescription, analytics },
+      );
+      setTiming({ total: totalMs, session: 0, request: requestMs });
       setOut(data as AISuggestions);
       toast.success("Gemini suggestions ready");
     } catch (e: any) {

@@ -10,6 +10,7 @@ import {
   uploadDataUrlToFirebaseStorage,
 } from "@/services/firebaseMediaService";
 import { getFirebaseAuthUid } from "@/lib/firebase";
+import { callGgdAiGateway } from "@/lib/ggdAiGateway";
 
 export interface VixoraAppContext {
   setActiveTab: (tab: string) => void;
@@ -47,6 +48,7 @@ export interface VixoraAppContext {
   userFullName?: string;
   currentScriptText?: string;
   currentTopic?: string;
+  aiModel?: string;
 }
 
 export interface VixoraToolResult {
@@ -228,28 +230,38 @@ export const VIXORA_AGENT_TOOLS: VixoraToolDefinition[] = [
       required: ['topic']
     },
     execute: async (args, ctx) => {
-      let script = '';
-      if (ctx.generateScriptForChat) {
-        script = await ctx.generateScriptForChat(args.topic);
-      } else {
-        script = `Stop scrolling if you want to understand ${args.topic}. Most people think it takes years to see real results, but here is the exact framework top performers use every day: First, master the fundamentals. Second, execute with relentless consistency. Third, refine your strategy based on real metrics. Comment your thoughts below and subscribe for part 2!`;
-        ctx.setGeneratedScript(script);
-        ctx.setVideoScriptInput(script);
-        ctx.setScriptTopic(args.topic);
+      const prompt = [
+        "Write a persuasive, natural-sounding advertisement script for a Nigerian small business.",
+        `Offer or topic: ${args.topic}`,
+        `Publishing channel: ${args.platform || 'general'}`,
+        `Target duration: ${args.duration || '30 seconds'}`,
+        "Start with a strong but truthful hook, explain a clear benefit, and end with one direct call to action.",
+        "Do not invent prices, guarantees, customer testimonials, or results. Return only the script."
+      ].join("\\n");
+      try {
+        const { data } = await callGgdAiGateway<{ text?: string }>({
+          feature: 'vixora_chat',
+          action: 'assistant',
+          model: ctx.aiModel || 'gemini-3.8-flash',
+          contents: [{ role: 'user', parts: [{ text: prompt }] }],
+          systemInstruction: 'You are a skilled Nigerian direct-response copywriter. Write clear, practical advertising scripts without fabricated claims.'
+        });
+        const script = String(data.text || '').trim();
+        if (!script) throw new Error('The AI gateway returned an empty ad script.');
+        const wordCount = script.split(/\\s+/).filter(Boolean).length;
+        return {
+          success: true,
+          executedActionName: 'generateViralScript',
+          data: { scriptResult: { title: args.topic, script, wordCount } },
+          message: `Generated an ad script for "${args.topic}" (~${wordCount} words).`
+        };
+      } catch (error) {
+        return {
+          success: false,
+          executedActionName: 'generateViralScript',
+          message: error instanceof Error ? error.message : 'GGD AI could not generate the ad script. Please try again.'
+        };
       }
-      const wordCount = script.split(/\s+/).filter(Boolean).length;
-      return {
-        success: true,
-        executedActionName: 'generateViralScript',
-        data: {
-          scriptResult: {
-            title: args.topic,
-            script,
-            wordCount
-          }
-        },
-        message: `Generated an ad script for "${args.topic}" (~${wordCount} words).`
-      };
     }
   },
   {
@@ -264,38 +276,42 @@ export const VIXORA_AGENT_TOOLS: VixoraToolDefinition[] = [
       required: ['topic']
     },
     execute: async (args, ctx) => {
-      let seoData: any = null;
-      if (ctx.generateSeoTagsForChat) {
-        seoData = await ctx.generateSeoTagsForChat(args.topic, (args.toolType as any) || 'all');
-      }
-      if (!seoData) {
-        const cleanTopic = args.topic.replace(/\s+/g, '');
-        seoData = {
-          tags: [`#${cleanTopic}`, '#viral', '#trending', '#youtube', '#shorts', '#growth', '#strategy'],
-          hooks: [
-            `Stop scrolling if you want to master ${args.topic}!`,
-            `The #1 secret about ${args.topic} that 99% get wrong...`,
-            `Here is why you are struggling with ${args.topic} and how to fix it in 30 seconds.`
-          ],
-          thumbnails: [
-            `Dramatic contrast background with bold yellow text: "${args.topic.toUpperCase()}"`,
-            `Split screen before vs after with glowing green growth chart`
-          ]
+      const prompt = [
+        "Create practical content discoverability assets for a Nigerian small business or creator.",
+        `Topic: ${args.topic}`,
+        `Requested assets: ${args.toolType || 'all'}`,
+        "Return valid JSON only with keys tags (array of short search tags), hooks (array of 5 truthful opening hooks), and thumbnails (array of 3 visual content concepts).",
+        "Do not invent performance statistics or promise virality."
+      ].join("\\n");
+      try {
+        const { data } = await callGgdAiGateway<{ text?: string }>({
+          feature: 'vixora_chat',
+          action: 'assistant',
+          model: ctx.aiModel || 'gemini-3.8-flash',
+          contents: [{ role: 'user', parts: [{ text: prompt }] }],
+          systemInstruction: 'You are a practical Nigerian digital marketing strategist. Return valid JSON only.',
+          responseMimeType: 'application/json'
+        });
+        const raw = String(data.text || '').trim().replace(/^\`\`\`json\\s*/i, '').replace(/\\s*\`\`\`$/, '');
+        const parsed = JSON.parse(raw);
+        const seoData = {
+          tags: Array.isArray(parsed.tags) ? parsed.tags : [],
+          hooks: Array.isArray(parsed.hooks) ? parsed.hooks : [],
+          thumbnails: Array.isArray(parsed.thumbnails) ? parsed.thumbnails : []
+        };
+        return {
+          success: true,
+          executedActionName: 'generateSeoTagsAndHooks',
+          data: { seoResult: { topic: args.topic, ...seoData } },
+          message: `Generated SEO tags, opening hooks, and visual content ideas for "${args.topic}".`
+        };
+      } catch (error) {
+        return {
+          success: false,
+          executedActionName: 'generateSeoTagsAndHooks',
+          message: error instanceof Error ? error.message : 'GGD AI could not generate SEO content. Please try again.'
         };
       }
-      return {
-        success: true,
-        executedActionName: 'generateSeoTagsAndHooks',
-        data: {
-          seoResult: {
-            topic: args.topic,
-            tags: seoData.tags,
-            hooks: seoData.hooks,
-            thumbnails: seoData.thumbnails
-          }
-        },
-        message: `Generated SEO tags, opening hooks, and visual content ideas for "${args.topic}".`
-      };
     }
   },
   {

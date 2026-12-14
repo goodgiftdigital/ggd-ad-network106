@@ -29,8 +29,6 @@ export const ToolsLibrary: React.FC<ToolsLibraryProps> = ({
 
   const categories = [
     { id: 'all', label: 'All Tools', icon: 'fa-shapes' },
-    { id: 'video', label: 'Video & Scripting', icon: 'fa-video' },
-    { id: 'voice', label: 'AI Voice & Audio', icon: 'fa-waveform-lines' },
     { id: 'growth', label: 'Growth & SEO', icon: 'fa-chart-line' },
     { id: 'creative', label: 'Creative Assets', icon: 'fa-palette' },
     { id: 'mentorship', label: 'Mentorship & Memory', icon: 'fa-brain' }
@@ -118,7 +116,7 @@ export const ToolsLibrary: React.FC<ToolsLibraryProps> = ({
           </h2>
 
           <p className="text-xs text-slate-400 max-w-xl leading-relaxed font-medium">
-            Explore every AI creation tool in Vixora AI Studio. From full autopilot video production and live audio calls to viral scriptwriting, GGD banner advert design, and SEO growth tools.
+            Explore Vixora’s supported AI tools for business growth, ad copywriting, creative graphics, campaign support, and practical business assistance.
           </p>
 
           {/* QUICK HERO ACTIONS */}
@@ -138,7 +136,7 @@ export const ToolsLibrary: React.FC<ToolsLibraryProps> = ({
               <span>Live Voice Agent Call</span>
             </button>
             <button
-              onClick={() => onOpenChatWithPrompt('How far Vixora! Help me plan a complete video and ad marketing campaign')}
+              onClick={() => onOpenChatWithPrompt('Help me plan a practical ad and marketing campaign for my business')}
               className="px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs font-bold uppercase tracking-wider flex items-center gap-1.5 border border-white/15 active:scale-95 transition-all cursor-pointer"
             >
               <i className="fa-solid fa-comments text-xs"></i>
@@ -158,7 +156,7 @@ export const ToolsLibrary: React.FC<ToolsLibraryProps> = ({
                 type="text"
                 value={searchQuery}
                 onChange={e => setSearchQuery(e.target.value)}
-                placeholder="Search tools by name, keyword (e.g. 'banner', 'video', 'voice', 'script', 'flyer')..."
+                placeholder="Search tools by name or keyword (e.g. 'banner', 'sales copy', 'script', 'SEO', 'flyer')..."
                 className="w-full px-3 py-3.5 bg-transparent outline-none text-xs font-semibold placeholder:text-slate-500"
               />
               {searchQuery && (

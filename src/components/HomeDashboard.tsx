@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Eye, MousePointer, Coins, Wallet, TrendingUp, Activity, Zap, Radio, CheckCircle2, Percent, Trophy, Signal, Banknote, Bot, ArrowRight, Sparkles } from "lucide-react";
+import { Eye, MousePointer, Coins, Wallet, TrendingUp, Activity, Zap, Radio, CheckCircle2, Percent, Trophy, Signal, Banknote, Bot, ArrowRight, Sparkles, Gift } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import WatchVideoAds from "@/components/WatchVideoAd";
 import AdDisplayPreview from "@/components/AdDisplayPreview";
@@ -11,10 +11,11 @@ interface HomeDashboardProps {
   credits: number;
   walletBalance?: number;
   isAdmin: boolean;
+  isVerifiedBusiness?: boolean;
   onNavigate: (tab: string) => void;
 }
 
-const HomeDashboard: React.FC<HomeDashboardProps> = ({ credits, walletBalance, isAdmin, onNavigate }) => {
+const HomeDashboard: React.FC<HomeDashboardProps> = ({ credits, walletBalance, isAdmin, isVerifiedBusiness = false, onNavigate }) => {
   const { isEnabled, aiChatEnabled, loading: togglesLoading } = useFeatureToggles();
   const [loading, setLoading] = useState(true);
   const [localWallet, setLocalWallet] = useState(0);
@@ -34,7 +35,9 @@ const HomeDashboard: React.FC<HomeDashboardProps> = ({ credits, walletBalance, i
       supabase.from('tasks').select('id,title,completions_count,max_completions,is_active,created_at,reward_credits').eq('creator_id', user.id).order('created_at', { ascending: false }),
       supabase.from('syndicate_tasks').select('id,title,status,max_syndicates,cost_per_syndicate,total_cost,created_at').eq('business_user_id', user.id).order('created_at', { ascending: false }),
       supabase.from('task_share_links').select('id,clicks,task_id,created_at').eq('sharer_user_id', user.id),
-      supabase.from('task_wallets').select('total_spent,balance').eq('user_id', user.id).maybeSingle(),
+      isVerifiedBusiness
+        ? supabase.from('task_wallets').select('total_spent,balance').eq('user_id', user.id).maybeSingle()
+        : Promise.resolve({ data: null } as any),
     ]);
 
     const ads = adsRes.data || [];
@@ -45,8 +48,8 @@ const HomeDashboard: React.FC<HomeDashboardProps> = ({ credits, walletBalance, i
     const impressions = ads.reduce((s, a) => s + (a.impressions || 0), 0);
     const clicks = ads.reduce((s, a) => s + (a.clicks || 0), 0);
     const shareClicks = shares.reduce((s, sh) => s + (sh.clicks || 0), 0);
-    const spent = Number(walletRes.data?.total_spent || 0);
-    setLocalWallet(Number(walletRes.data?.balance || 0));
+    const spent = isVerifiedBusiness ? Number(walletRes.data?.total_spent || 0) : 0;
+    setLocalWallet(isVerifiedBusiness ? Number(walletRes.data?.balance || 0) : 0);
 
     setStats({ impressions, clicks, shareClicks, spent });
 
@@ -105,7 +108,7 @@ const HomeDashboard: React.FC<HomeDashboardProps> = ({ credits, walletBalance, i
       .on('postgres_changes', { event: '*', schema: 'public', table: 'task_share_links' }, load)
       .subscribe();
     return () => { supabase.removeChannel(channel); };
-  }, []);
+  }, [isVerifiedBusiness]);
 
   const ctr = insights.reach > 0 ? ((stats.clicks / insights.reach) * 100).toFixed(1) : '0.0';
 
@@ -141,31 +144,39 @@ const HomeDashboard: React.FC<HomeDashboardProps> = ({ credits, walletBalance, i
             <p className="text-xl sm:text-2xl font-black mt-2 truncate">{(stats.clicks + stats.shareClicks).toLocaleString()}</p>
           </CardContent>
         </Card>
-        <Card className="border-0 rounded-2xl bg-gradient-to-br from-emerald-600 via-teal-600 to-green-700 text-white console-hero-3d console-card-3d-interactive cursor-pointer min-w-0" onClick={() => onNavigate('wallet')}>
-          <CardContent className="p-3 sm:p-3.5 min-w-0">
-            <div className="flex items-center justify-between gap-1">
-              <Banknote className="h-5 w-5 opacity-80 shrink-0" />
-              <div className="flex items-center gap-1 min-w-0">
-                <span className="relative flex h-1.5 w-1.5 shrink-0">
-                  <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-300 opacity-75"></span>
-                  <span className="relative inline-flex rounded-full h-1.5 w-1.5 bg-white"></span>
-                </span>
-                <span className="text-[10px] opacity-90 font-black uppercase tracking-wider truncate">Cash Wallet</span>
+        {isVerifiedBusiness ? (
+          <Card className="border-0 rounded-2xl bg-gradient-to-br from-emerald-600 via-teal-600 to-green-700 text-white console-hero-3d console-card-3d-interactive cursor-pointer min-w-0" onClick={() => onNavigate('task-wallet')}>
+            <CardContent className="p-3 sm:p-3.5 min-w-0">
+              <div className="flex items-center justify-between gap-1">
+                <Banknote className="h-5 w-5 opacity-80 shrink-0" />
+                <div className="flex items-center gap-1 min-w-0">
+                  <span className="h-1.5 w-1.5 rounded-full bg-white shrink-0" />
+                  <span className="text-[10px] opacity-90 font-black uppercase tracking-wider truncate">Naira Wallet</span>
+                </div>
               </div>
-            </div>
-            <p className="text-xl sm:text-2xl font-black mt-2 truncate tabular-nums">₦{(walletBalance ?? localWallet).toLocaleString()}</p>
-          </CardContent>
-        </Card>
-        {isEnabled('credit_tasks') && isEnabled('task_wallet') && (
+              <p className="text-xl sm:text-2xl font-black mt-2 truncate tabular-nums">₦{(walletBalance ?? localWallet).toLocaleString()}</p>
+            </CardContent>
+          </Card>
+        ) : (
+          isEnabled('credit_airtime_redeem') && (
+            <Card className="border-0 rounded-2xl bg-gradient-to-br from-[#e67e22] via-orange-500 to-amber-500 text-white console-hero-3d console-card-3d-interactive cursor-pointer min-w-0" onClick={() => onNavigate('redeem-airtime')}>
+              <CardContent className="p-3 sm:p-3.5 min-w-0">
+                <div className="flex items-center justify-between gap-1">
+                  <Gift className="h-5 w-5 opacity-90 shrink-0" />
+                  <span className="text-[10px] opacity-90 font-black uppercase tracking-wider truncate">Redeem Hub</span>
+                </div>
+                <p className="text-xl sm:text-2xl font-black mt-2 truncate">Redeem</p>
+              </CardContent>
+            </Card>
+          )
+        )}
+        {isEnabled('credit_tasks') && (
           <Card className="border-0 rounded-2xl bg-gradient-to-br from-amber-500 via-orange-500 to-red-500 text-white console-hero-3d console-card-3d-interactive cursor-pointer min-w-0" onClick={() => onNavigate('fund-credits')}>
             <CardContent className="p-3 sm:p-3.5 min-w-0">
               <div className="flex items-center justify-between gap-1">
                 <Coins className="h-5 w-5 opacity-80 shrink-0" />
                 <div className="flex items-center gap-1 min-w-0">
-                  <span className="relative flex h-1.5 w-1.5 shrink-0">
-                    <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-amber-300 opacity-75"></span>
-                    <span className="relative inline-flex rounded-full h-1.5 w-1.5 bg-white"></span>
-                  </span>
+                  <span className="h-1.5 w-1.5 rounded-full bg-white shrink-0" />
                   <span className="text-[10px] opacity-90 font-black uppercase tracking-wider truncate">Credit Wallet</span>
                 </div>
               </div>

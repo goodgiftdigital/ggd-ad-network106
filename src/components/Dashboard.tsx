@@ -84,6 +84,7 @@ import {
 } from "@/components/presence/OnlineNavigator";
 import BusinessInsideModule from "@/components/growth/BusinessInsideModule";
 import { useVerifiedBusinessAccess } from "@/hooks/useVerifiedBusinessAccess";
+import { GGD_TASK_WALLET_UPDATED_EVENT } from "@/components/TaskWalletFunding";
 
 interface Ad {
   id: string;
@@ -185,6 +186,7 @@ const Dashboard = ({ onLogout, userEmail, initialTab }: DashboardProps) => {
   const { isEnabled, aiChatEnabled, loading: togglesLoading } = useFeatureToggles();
   const {
     loading: businessAccessLoading,
+    isVerifiedBusiness,
     canAccessBusinessInside,
   } = useVerifiedBusinessAccess();
 
@@ -316,7 +318,7 @@ const Dashboard = ({ onLogout, userEmail, initialTab }: DashboardProps) => {
 
   useEffect(() => { initDashboard(); }, []);
 
-  // Real-time synchronization for task_wallets (₦ cash) and profiles (credits)
+  // Real-time synchronization for profiles (credits)
   useEffect(() => {
     let subChannel: any = null;
     let isMounted = true;
@@ -325,16 +327,7 @@ const Dashboard = ({ onLogout, userEmail, initialTab }: DashboardProps) => {
         const user = await getCurrentUser();
         if (!user || !isMounted) return;
         subChannel = supabase
-          .channel(`dashboard-wallet-sync-${user.id}`)
-          .on(
-            'postgres_changes',
-            { event: '*', schema: 'public', table: 'task_wallets', filter: `user_id=eq.${user.id}` },
-            (payload: any) => {
-              if (payload.new && typeof payload.new.balance === 'number' && isMounted) {
-                setWalletBalance(payload.new.balance);
-              }
-            }
-          )
+          .channel(`dashboard-credits-sync-${user.id}`)
           .on(
             'postgres_changes',
             { event: 'UPDATE', schema: 'public', table: 'profiles', filter: `user_id=eq.${user.id}` },
@@ -360,6 +353,72 @@ const Dashboard = ({ onLogout, userEmail, initialTab }: DashboardProps) => {
     };
   }, []);
 
+  // Verified-business-only synchronization & initialization for task_wallets (₦ cash)
+  useEffect(() => {
+    if (!isVerifiedBusiness) {
+      setWalletBalance(0);
+      return;
+    }
+
+    let subChannel: any = null;
+    let isMounted = true;
+
+    const handleWalletEvent = (event: Event) => {
+      const detail = (event as CustomEvent)?.detail;
+      if (detail && typeof detail.balance === 'number' && isMounted) {
+        setWalletBalance(detail.balance);
+      }
+    };
+
+    if (typeof window !== 'undefined') {
+      window.addEventListener(GGD_TASK_WALLET_UPDATED_EVENT, handleWalletEvent);
+    }
+
+    (async () => {
+      try {
+        const uid = currentUserId || (await getCurrentUser())?.id;
+        if (!uid || !isMounted) return;
+
+        let { data: tw } = await supabase.from('task_wallets').select('*').eq('user_id', uid).maybeSingle();
+        if (!tw) {
+          await supabase.from('task_wallets').insert({ user_id: uid, balance: 0, total_funded: 0 } as any);
+          const { data: createdTw } = await supabase.from('task_wallets').select('*').eq('user_id', uid).maybeSingle();
+          tw = createdTw;
+        }
+        if (isMounted) {
+          setWalletBalance(Number(tw?.balance || 0));
+        }
+
+        subChannel = supabase
+          .channel(`dashboard-task-wallet-sync-${uid}`)
+          .on(
+            'postgres_changes',
+            { event: '*', schema: 'public', table: 'task_wallets', filter: `user_id=eq.${uid}` },
+            (payload: any) => {
+              if (payload.new && typeof payload.new.balance === 'number' && isMounted) {
+                setWalletBalance(payload.new.balance);
+              }
+            }
+          )
+          .subscribe();
+      } catch (e) {
+        console.warn('Dashboard verified task wallet sync:', e);
+      }
+    })();
+
+    return () => {
+      isMounted = false;
+      if (typeof window !== 'undefined') {
+        window.removeEventListener(GGD_TASK_WALLET_UPDATED_EVENT, handleWalletEvent);
+      }
+      if (subChannel) {
+        try {
+          supabase.removeChannel(subChannel);
+        } catch {}
+      }
+    };
+  }, [isVerifiedBusiness, currentUserId]);
+
   const [searchParams] = useSearchParams();
 
   useEffect(() => {
@@ -384,19 +443,6 @@ const Dashboard = ({ onLogout, userEmail, initialTab }: DashboardProps) => {
       }
       setCurrentUserId(user.id);
       setDisplayName(user.user_metadata?.display_name || user.email?.split('@')[0] || 'GGD Member');
-
-      // Securely ensure task wallet exists & load latest balance
-      try {
-        let { data: tw } = await supabase.from('task_wallets').select('*').eq('user_id', user.id).maybeSingle();
-        if (!tw) {
-          await supabase.from('task_wallets').insert({ user_id: user.id, balance: 0, total_funded: 0 } as any);
-          const { data: createdTw } = await supabase.from('task_wallets').select('*').eq('user_id', user.id).maybeSingle();
-          tw = createdTw;
-        }
-        setWalletBalance(Number(tw?.balance || 0));
-      } catch (e) {
-        console.warn('Dashboard task wallet sync:', e);
-      }
 
       try {
         const [rolesRes, synProfRes, synAppRes] = await Promise.all([
@@ -1168,7 +1214,7 @@ const Dashboard = ({ onLogout, userEmail, initialTab }: DashboardProps) => {
             {/* Slider directly under the search bar */}
             {isEnabled('action_center_banners') && isEnabled('featured_slider') && isEnabled('slides') && <SlideCarousel />}
 
-            <HomeDashboard credits={credits} walletBalance={walletBalance} isAdmin={isAdmin} onNavigate={handleTabChange} />
+            <HomeDashboard credits={credits} walletBalance={walletBalance} isAdmin={isAdmin} isVerifiedBusiness={isVerifiedBusiness} onNavigate={handleTabChange} />
 
             {/* Ad Display Preview */}
             {isEnabled('action_center_banners') && (isEnabled('banner_ads') || isEnabled('ads')) && <AdDisplayPreview />}
@@ -1205,6 +1251,7 @@ const Dashboard = ({ onLogout, userEmail, initialTab }: DashboardProps) => {
 
       case 'redeem':
       case 'redeem-airtime':
+      case 'redeem-hub':
       case 'airtime':
         return isEnabled('credit_airtime_redeem')
           ? (
@@ -1219,7 +1266,17 @@ const Dashboard = ({ onLogout, userEmail, initialTab }: DashboardProps) => {
       case 'fund-credits':
       case 'transfer':
       case 'task-wallet':
-      case 'wallet':
+      case 'wallet': {
+        const resolvedWalletTab =
+          activeTab === 'transfer'
+            ? 'transfer'
+            : activeTab === 'fund-credits'
+            ? 'buy'
+            : isVerifiedBusiness
+            ? 'task-wallet'
+            : isEnabled('credit_airtime_redeem')
+            ? 'redeem'
+            : 'buy';
         return (
           <WalletHub
             credits={credits}
@@ -1227,15 +1284,17 @@ const Dashboard = ({ onLogout, userEmail, initialTab }: DashboardProps) => {
             onWalletUpdate={(bal) => setWalletBalance(bal)}
             onNavigate={handleTabChange}
             isPremium={isPremium}
-            initialTab={activeTab === 'transfer' ? 'transfer' : (activeTab === 'fund-credits' ? 'buy' : 'task-wallet')}
+            isVerifiedBusiness={isVerifiedBusiness}
+            initialTab={resolvedWalletTab}
           />
         );
+      }
 
       case 'premium':
         return isEnabled('premium_vip_upgrade') ? <PremiumUpgrade onUpgraded={handleUpgraded} credits={credits} isPremium={isPremium} /> : <div className="text-center py-8 text-muted-foreground">This feature is currently disabled.</div>;
 
       case 'marketplace':
-        return isEnabled('marketing_apps_marketplace') ? <MarketingAppsMarketplace /> : disabled;
+        return isEnabled('marketing_apps_marketplace') ? <MarketingAppsMarketplace onNavigate={handleTabChange} /> : disabled;
 
       case 'share-earn':
       case 'promo':
@@ -1277,7 +1336,7 @@ const Dashboard = ({ onLogout, userEmail, initialTab }: DashboardProps) => {
         return isEnabled('nav_about') ? <AboutPage /> : disabled;
 
       case 'business-tasks':
-        return isEnabled('business_tasks') ? <BusinessTaskCreator /> : <div className="text-center py-8 text-muted-foreground">This feature is currently disabled.</div>;
+        return isEnabled('business_tasks') ? <BusinessTaskCreator isVerifiedBusiness={isVerifiedBusiness} onNavigate={handleTabChange} /> : <div className="text-center py-8 text-muted-foreground">This feature is currently disabled.</div>;
 
       case 'profile':
         return isEnabled('nav_profile') || isAdmin ? <UserProfilePage /> : disabled;
@@ -1549,6 +1608,7 @@ const Dashboard = ({ onLogout, userEmail, initialTab }: DashboardProps) => {
                     isAdmin={isAdmin}
                     isPremium={isPremium}
                     isBusiness={isBusiness}
+                    isVerifiedBusiness={isVerifiedBusiness}
                     isSyndicate={isSyndicate}
                     onNavigate={handleTabChange}
                   />

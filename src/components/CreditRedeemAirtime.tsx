@@ -9,8 +9,8 @@ import {
 } from "@/components/ui/dialog";
 import {
   Wifi, Coins, Sparkles, ShieldCheck, ArrowRight,
-  Copy, Clock, Search, Lock, Unlock,
-  RefreshCw, CheckCircle2, ArrowUpRight, Store,
+  Clock, Search, Lock, Unlock,
+  RefreshCw, CheckCircle2, Store,
   AlertTriangle, Package, BookOpen, Layers, Eye
 } from "lucide-react";
 import { toast } from "sonner";
@@ -36,6 +36,11 @@ import { DEFAULT_RATES, getConversionRates, gggToEco, ecoToNaira, type Conversio
 import { Label } from "@/components/ui/label";
 import { getRedeemItemPath } from "@/lib/marketingApps";
 import { calculateRedeemProgress, formatCreditNumber } from "@/lib/redeemProgress";
+import {
+  REDEEM_PRIMARY_BTN_CLASS,
+  RedeemActionButtons,
+  RedeemProgressMeter,
+} from "@/components/redeem/RedeemActionControls";
 
 interface CreditRedeemAirtimeProps {
   currentCredits?: number;
@@ -624,96 +629,23 @@ export const CreditRedeemAirtime: React.FC<CreditRedeemAirtimeProps> = ({
 
           {/* Redemption Progress Indicator */}
           {!isRedeemed && (
-            <div className="space-y-1.5 pt-1 border-t border-border/50" data-testid={`redeem-progress-${offer.id}`}>
-              <div className="flex items-center justify-between gap-1 text-[10px] sm:text-[11px] leading-tight">
-                <span
-                  className={`font-bold tabular-nums truncate ${
-                    canAfford ? 'text-emerald-600 dark:text-emerald-400' : 'text-foreground'
-                  }`}
-                >
-                  {progress.statusText}
-                </span>
-                <span
-                  className={`font-black tabular-nums shrink-0 ${
-                    canAfford ? 'text-emerald-600 dark:text-emerald-400' : 'text-orange-600 dark:text-orange-400'
-                  }`}
-                >
-                  {progress.progressPercent}%
-                </span>
-              </div>
-
-              <div
-                role="progressbar"
-                aria-label={`${offer.title} redemption progress`}
-                aria-valuemin={0}
-                aria-valuemax={100}
-                aria-valuenow={progress.progressPercent}
-                className="h-2 w-full rounded-full bg-muted overflow-hidden border border-border/40"
-              >
-                <div
-                  className="h-full rounded-full bg-gradient-to-r from-[#e67e22] via-orange-500 to-amber-500 transition-[width] duration-500 ease-out"
-                  style={{ width: `${progress.progressPercent}%` }}
-                />
-              </div>
-
-              {progress.shortageText && (
-                <p className="text-[10px] sm:text-[11px] font-semibold text-orange-600 dark:text-orange-400 tabular-nums leading-tight">
-                  {progress.shortageText}
-                </p>
-              )}
-            </div>
+            <RedeemProgressMeter
+              itemId={offer.id}
+              title={offer.title}
+              progress={progress}
+              compact
+            />
           )}
 
           {/* Bottom Touch Action */}
           <div className="pt-0.5 mt-auto">
-            {isRedeemed ? (
-              <div className="flex items-center gap-1.5">
-                <Button
-                  type="button"
-                  onClick={() => openUnlockedDestination(offer.app_link)}
-                  className="flex-1 min-h-[44px] sm:h-10 px-2.5 rounded-xl font-bold text-[11px] sm:text-xs bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs gap-1"
-                >
-                  <span className="truncate">Open</span>
-                  <ArrowUpRight className="h-3.5 w-3.5 shrink-0" />
-                </Button>
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => handleCopyLink(offer.app_link)}
-                  aria-label="Copy link"
-                  title="Copy access link"
-                  className="min-h-[44px] min-w-[44px] sm:h-10 sm:w-10 p-0 rounded-xl shrink-0"
-                >
-                  <Copy className="h-3.5 w-3.5" />
-                </Button>
-              </div>
-            ) : isFree ? (
-              <Button
-                type="button"
-                onClick={() => handleStartRedeem(offer)}
-                className="w-full min-h-[44px] sm:h-10 rounded-xl font-bold text-[11px] sm:text-xs bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white shadow-xs gap-1.5"
-              >
-                <ArrowUpRight className="h-3.5 w-3.5 shrink-0" />
-                <span>{progress.buttonLabel}</span>
-              </Button>
-            ) : (
-              <Button
-                type="button"
-                onClick={() => handleStartRedeem(offer)}
-                className={`w-full min-h-[44px] sm:h-10 h-auto py-2 px-2.5 rounded-xl font-bold text-[11px] sm:text-xs leading-tight gap-1.5 shadow-xs transition-all tabular-nums whitespace-normal text-center ${
-                  canAfford
-                    ? 'bg-gradient-to-r from-[#e67e22] via-orange-500 to-amber-500 hover:from-orange-600 hover:to-amber-600 text-white'
-                    : 'bg-orange-500/12 hover:bg-orange-500/20 text-orange-700 dark:text-orange-300 border border-orange-500/45'
-                }`}
-              >
-                {canAfford ? (
-                  <Unlock className="h-3.5 w-3.5 shrink-0" />
-                ) : (
-                  <Coins className="h-3.5 w-3.5 shrink-0" />
-                )}
-                <span>{progress.buttonLabel}</span>
-              </Button>
-            )}
+            <RedeemActionButtons
+              isRedeemed={isRedeemed}
+              progress={progress}
+              onRedeemOrLaunch={() => handleStartRedeem(offer)}
+              onOpenUnlocked={() => openUnlockedDestination(offer.app_link)}
+              onCopyLink={() => handleCopyLink(offer.app_link)}
+            />
           </div>
         </div>
       </Card>
@@ -1263,7 +1195,7 @@ export const CreditRedeemAirtime: React.FC<CreditRedeemAirtimeProps> = ({
             <Button
               onClick={handleConfirmRedeem}
               disabled={redeeming}
-              className="min-h-[44px] sm:h-9 bg-gradient-to-r from-orange-500 to-amber-500 hover:from-orange-600 text-white font-bold text-xs rounded-xl gap-1.5 shadow-md"
+              className={`min-h-[44px] sm:h-9 font-bold text-xs rounded-xl gap-1.5 shadow-md ${REDEEM_PRIMARY_BTN_CLASS}`}
             >
               {redeeming ? (
                 <>

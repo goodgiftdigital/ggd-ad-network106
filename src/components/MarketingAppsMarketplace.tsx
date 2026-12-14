@@ -4,8 +4,8 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import {
-  ExternalLink, Gift, Lock, Sparkles, Check, ArrowRight, Link2, Grid, Bot,
-  Search, Music, Play, Images, CheckCircle2, Eye
+  Sparkles, ArrowRight, Link2, Grid, Bot,
+  Search, Music, Play, Images, CheckCircle2, Eye, Coins, Store, Unlock, RefreshCw
 } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
@@ -19,11 +19,34 @@ import {
   fetchMarketingAppsBundle,
   getMarketingAppPath,
 } from "@/lib/marketingApps";
-import { getUserRedeemedOfferIds, redeemOfferWithCredits } from "@/services/redeemMarketplaceService";
+import {
+  GGD_CREDITS_UPDATED_EVENT,
+  getGlobalRewardLogo,
+  getUserRedeemedOfferIds,
+  RedeemOffer,
+  redeemOfferWithCredits,
+} from "@/services/redeemMarketplaceService";
+import { calculateRedeemProgress, formatCreditNumber } from "@/lib/redeemProgress";
+import {
+  REDEEM_PRIMARY_BTN_CLASS,
+  RedeemActionButtons,
+  RedeemProgressMeter,
+} from "@/components/redeem/RedeemActionControls";
+import { RedeemFallingAnimation } from "@/components/RedeemFallingAnimation";
+import { GGDRewardBrandBadge } from "@/components/telecom/TelecomLogos";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 
 interface MarketingAppsMarketplaceProps {
   pagePlacement?: 'marketplace' | 'landing' | 'dashboard' | 'directory';
   onRequireAuth?: () => void;
+  onNavigate?: (tab: string) => void;
   title?: string;
   subtitle?: string;
   maxDisplay?: number;
@@ -32,6 +55,7 @@ interface MarketingAppsMarketplaceProps {
 const MarketingAppsMarketplace: React.FC<MarketingAppsMarketplaceProps> = ({
   pagePlacement = 'marketplace',
   onRequireAuth,
+  onNavigate,
   title,
   subtitle,
   maxDisplay,
@@ -55,6 +79,12 @@ const MarketingAppsMarketplace: React.FC<MarketingAppsMarketplaceProps> = ({
   const [redeemed, setRedeemed] = useState<string[]>([]);
   const [credits, setCredits] = useState(0);
   const [currentUser, setCurrentUser] = useState<any>(null);
+  const [globalRewardLogo, setGlobalRewardLogo] = useState<string | null>(null);
+  const [selectedOfferForRedeem, setSelectedOfferForRedeem] = useState<RedeemOffer | null>(null);
+  const [isConfirmOpen, setIsConfirmOpen] = useState(false);
+  const [redeeming, setRedeeming] = useState(false);
+  const [unlockedOffer, setUnlockedOffer] = useState<{ offer: RedeemOffer; appLink: string } | null>(null);
+  const [isSuccessOpen, setIsSuccessOpen] = useState(false);
   const [loading, setLoading] = useState(true);
 
   const showVixoraToolsTab = !togglesLoading && aiChatEnabled && isEnabled('vixora_tools');
@@ -80,10 +110,46 @@ const MarketingAppsMarketplace: React.FC<MarketingAppsMarketplaceProps> = ({
     fetchData();
   }, [pagePlacement]);
 
+  useEffect(() => {
+    const handleCreditsEvent = (event: Event) => {
+      const detail = (event as CustomEvent<{ credits?: number }>)?.detail;
+      if (typeof detail?.credits === 'number' && Number.isFinite(detail.credits)) {
+        setCredits(detail.credits);
+      }
+    };
+    const handleWindowFocus = async () => {
+      if (!currentUser?.id) return;
+      try {
+        const { data: profile } = await supabase
+          .from('profiles')
+          .select('credits')
+          .eq('user_id', currentUser.id)
+          .maybeSingle();
+        if (profile && profile.credits !== undefined) {
+          setCredits(Number(profile.credits) || 0);
+        }
+      } catch {
+        // Ignore transient sync errors
+      }
+    };
+    window.addEventListener(GGD_CREDITS_UPDATED_EVENT, handleCreditsEvent);
+    window.addEventListener('focus', handleWindowFocus);
+    return () => {
+      window.removeEventListener(GGD_CREDITS_UPDATED_EVENT, handleCreditsEvent);
+      window.removeEventListener('focus', handleWindowFocus);
+    };
+  }, [currentUser?.id]);
+
   const fetchData = async () => {
     setLoading(true);
     try {
-      const { apps: allApps } = await fetchMarketingAppsBundle({ activeOnly: true });
+      const [{ apps: allApps }, rewardLogo, authRes] = await Promise.all([
+        fetchMarketingAppsBundle({ activeOnly: true }),
+        getGlobalRewardLogo().catch(() => null),
+        supabase.auth.getUser(),
+      ]);
+
+      setGlobalRewardLogo(rewardLogo);
 
       const filteredApps = allApps.filter(app => {
         const appPlacements = app.placements || ['marketplace', 'landing'];
@@ -95,73 +161,114 @@ const MarketingAppsMarketplace: React.FC<MarketingAppsMarketplaceProps> = ({
 
       setApps(maxDisplay ? filteredApps.slice(0, maxDisplay) : filteredApps);
 
-      const { data: { user } } = await supabase.auth.getUser();
-      setCurrentUser(user || null);
+      const user = authRes?.data?.user || null;
+      setCurrentUser(user);
       if (user) {
         const [redeemedIds, profileRes] = await Promise.all([
           getUserRedeemedOfferIds(user.id),
           supabase.from('profiles').select('credits').eq('user_id', user.id).maybeSingle(),
         ]);
         setRedeemed(redeemedIds);
-        if (profileRes.data) setCredits(profileRes.data.credits || 0);
+        if (profileRes.data) setCredits(Number(profileRes.data.credits) || 0);
       }
     } finally {
       setLoading(false);
     }
   };
 
+  const toRedeemOffer = (app: EnrichedMarketingApp): RedeemOffer => ({
+    id: app.id,
+    title: app.title,
+    description: app.description || '',
+    app_link: app.app_link,
+    image_url: app.image_url || undefined,
+    credit_cost: Number(app.credit_cost) || 0,
+    is_free: Boolean(app.is_free),
+    is_active: true,
+    sort_order: Number(app.sort_order) || 0,
+    type: app.redeem_type || 'marketing_app',
+    network: (app.network as any) || 'all',
+    denomination: app.sales_badge || 'Marketing App',
+  });
+
+  const openUnlockedDestination = (link: string) => {
+    if (link.startsWith('/')) {
+      navigate(link);
+    } else {
+      window.open(link, '_blank', 'noopener,noreferrer');
+    }
+  };
+
+  const handleCopyLink = (link: string) => {
+    const shareUrl = link.startsWith('/') && typeof window !== 'undefined'
+      ? `${window.location.origin}${link}`
+      : link;
+    navigator.clipboard.writeText(shareUrl);
+    toast.success('Access link copied to clipboard!');
+  };
+
   const handleAppClick = async (app: EnrichedMarketingApp, e?: React.MouseEvent) => {
     e?.stopPropagation();
-    // If free, anyone can open immediately!
-    if (app.is_free) {
-      window.open(app.app_link, '_blank', 'noopener,noreferrer');
+    const offer = toRedeemOffer(app);
+    const progress = calculateRedeemProgress(offer.credit_cost, credits, { isFree: offer.is_free });
+
+    if (progress.isFree) {
+      if (currentUser && !redeemed.includes(app.id)) {
+        try {
+          await redeemOfferWithCredits(currentUser.id, offer);
+          setRedeemed(prev => Array.from(new Set([...prev, app.id])));
+        } catch {
+          // Non-blocking log
+        }
+      }
+      openUnlockedDestination(app.app_link);
       return;
     }
 
-    // If paid, user must be logged in
+    if (redeemed.includes(app.id)) {
+      openUnlockedDestination(app.app_link);
+      return;
+    }
+
     if (!currentUser) {
       if (onRequireAuth) {
         onRequireAuth();
       } else {
-        toast.info('Please sign in to unlock this premium marketing app.');
+        toast.info('Please sign in to unlock this marketing app with your GGD credits.');
       }
       return;
     }
 
-    // Already redeemed?
-    if (redeemed.includes(app.id)) {
-      window.open(app.app_link, '_blank', 'noopener,noreferrer');
+    if (!progress.canRedeem) {
+      const guidance = `You need ${formatCreditNumber(progress.remainingCredits)} more credits to redeem "${app.title}" (${progress.statusText}).`;
+      toast.info(guidance, onNavigate ? {
+        action: {
+          label: 'Earn Credits',
+          onClick: () => onNavigate('tasks'),
+        },
+      } : undefined);
       return;
     }
 
-    const cost = Number(app.credit_cost) || 0;
-    if (credits < cost) {
-      toast.error(`Need ${cost} credits to unlock. You have ${credits} credits.`);
-      return;
-    }
+    setSelectedOfferForRedeem(offer);
+    setIsConfirmOpen(true);
+  };
 
+  const handleConfirmRedeem = async () => {
+    if (!selectedOfferForRedeem || !currentUser) return;
+    setRedeeming(true);
     try {
-      const res = await redeemOfferWithCredits(currentUser.id, {
-        id: app.id,
-        title: app.title,
-        description: app.description || '',
-        app_link: app.app_link,
-        image_url: app.image_url || undefined,
-        credit_cost: cost,
-        is_free: false,
-        is_active: true,
-        sort_order: Number(app.sort_order) || 0,
-        type: 'marketing_app',
-        network: 'all',
-        denomination: app.sales_badge || 'Marketing App',
-      });
-
+      const res = await redeemOfferWithCredits(currentUser.id, selectedOfferForRedeem);
       setCredits(res.remainingCredits);
-      setRedeemed(prev => Array.from(new Set([...prev, app.id])));
-      toast.success('App unlocked successfully!');
-      window.open(app.app_link, '_blank', 'noopener,noreferrer');
+      setRedeemed(prev => Array.from(new Set([...prev, selectedOfferForRedeem.id])));
+      setIsConfirmOpen(false);
+      setUnlockedOffer({ offer: selectedOfferForRedeem, appLink: res.appLink });
+      setIsSuccessOpen(true);
+      toast.success(`Unlocked ${selectedOfferForRedeem.title}!`);
     } catch (err: any) {
       toast.error(err?.message || 'Failed to unlock app');
+    } finally {
+      setRedeeming(false);
     }
   };
 
@@ -449,12 +556,17 @@ const MarketingAppsMarketplace: React.FC<MarketingAppsMarketplaceProps> = ({
               const detailPath = getMarketingAppPath(app.id);
               const photoCount = app.gallery_images.length;
               const hasVideo = Boolean(app.youtube_video_id);
+              const progress = calculateRedeemProgress(app.credit_cost, credits, { isFree: app.is_free });
 
               return (
                 <Card
                   key={app.id}
                   onClick={() => navigate(detailPath)}
-                  className="overflow-hidden border border-border/80 rounded-2xl shadow-sm hover:shadow-xl hover:-translate-y-0.5 hover:border-orange-500/50 transition-all duration-200 flex flex-col justify-between group bg-card cursor-pointer"
+                  className={`overflow-hidden border rounded-2xl shadow-sm hover:shadow-xl hover:-translate-y-0.5 transition-all duration-200 flex flex-col justify-between group bg-card cursor-pointer ${
+                    isRedeemed
+                      ? 'border-emerald-500/60 dark:border-emerald-500/40 ring-1 ring-emerald-500/20'
+                      : 'border-border/80 hover:border-orange-500/50'
+                  }`}
                 >
                   <div>
                     {/* Top Visual Stage */}
@@ -541,58 +653,48 @@ const MarketingAppsMarketplace: React.FC<MarketingAppsMarketplaceProps> = ({
                           ))}
                         </ul>
                       )}
+
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          navigate(detailPath);
+                        }}
+                        className="inline-flex items-center gap-1 text-[11px] font-bold text-orange-600 dark:text-orange-400 hover:underline pt-0.5 cursor-pointer"
+                      >
+                        <Eye className="h-3 w-3 shrink-0" />
+                        <span>View Full Details</span>
+                      </button>
                     </CardContent>
                   </div>
 
-                  {/* Card Action Bar */}
-                  <div className="px-4 pb-4 pt-1 flex items-center gap-2">
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="outline"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        navigate(detailPath);
-                      }}
-                      className="h-9 px-3 rounded-xl text-xs font-bold border-border/80 hover:border-orange-500/50 hover:bg-orange-500/5 gap-1.5 shrink-0 cursor-pointer"
-                    >
-                      <Eye className="h-3.5 w-3.5 text-orange-500" />
-                      <span>Details</span>
-                    </Button>
-
-                    {isRedeemed ? (
-                      <Button
-                        type="button"
-                        size="sm"
-                        className="flex-1 text-xs h-9 bg-gradient-to-r from-emerald-600 to-green-600 hover:from-emerald-700 hover:to-green-700 text-white font-bold rounded-xl gap-1.5 shadow-sm cursor-pointer"
-                        onClick={(e) => handleAppClick(app, e)}
-                      >
-                        <ExternalLink className="h-3.5 w-3.5" />
-                        <span>Open App</span>
-                        <Check className="h-3.5 w-3.5 ml-auto" />
-                      </Button>
-                    ) : app.is_free ? (
-                      <Button
-                        type="button"
-                        size="sm"
-                        className="flex-1 text-xs h-9 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-bold rounded-xl gap-1.5 shadow-sm cursor-pointer"
-                        onClick={(e) => handleAppClick(app, e)}
-                      >
-                        <Gift className="h-3.5 w-3.5" />
-                        <span>Launch Free</span>
-                        <ArrowRight className="h-3.5 w-3.5 ml-auto" />
-                      </Button>
-                    ) : (
-                      <Button
-                        type="button"
-                        size="sm"
-                        className="flex-1 text-xs h-9 bg-gradient-to-r from-orange-500 to-red-600 hover:from-orange-600 hover:to-red-700 text-white font-bold rounded-xl gap-1.5 shadow-sm tabular-nums cursor-pointer"
-                        onClick={(e) => handleAppClick(app, e)}
-                      >
-                        <Lock className="h-3.5 w-3.5" />
-                        <span>Unlock · {app.credit_cost} cr</span>
-                      </Button>
+                  {/* Unified Redemption Progress + Action Footer */}
+                  <div
+                    className="px-4 pb-4 pt-0 space-y-2.5"
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    {!isRedeemed && currentUser && (
+                      <RedeemProgressMeter
+                        itemId={app.id}
+                        title={app.title}
+                        progress={progress}
+                        compact
+                      />
                     )}
+                    <RedeemActionButtons
+                      isRedeemed={isRedeemed}
+                      progress={progress}
+                      onRedeemOrLaunch={(e) => handleAppClick(app, e)}
+                      onOpenUnlocked={(e) => {
+                        e.stopPropagation();
+                        openUnlockedDestination(app.app_link);
+                      }}
+                      onCopyLink={(e) => {
+                        e.stopPropagation();
+                        handleCopyLink(app.app_link);
+                      }}
+                      unlockedLabel="Open App"
+                    />
                   </div>
                 </Card>
               );
@@ -609,6 +711,104 @@ const MarketingAppsMarketplace: React.FC<MarketingAppsMarketplaceProps> = ({
         </>
       )}
 
+      {/* UNIFIED CONFIRMATION DIALOG MODAL */}
+      <Dialog open={isConfirmOpen} onOpenChange={setIsConfirmOpen}>
+        <DialogContent className="max-w-md rounded-2xl">
+          <DialogHeader>
+            <DialogTitle className="text-base font-black flex items-center gap-2">
+              <Coins className="h-4 w-4 text-orange-500" />
+              Confirm Credit Redemption
+            </DialogTitle>
+            <DialogDescription className="text-xs">
+              Review your selection below. Wallet credits will be deducted to unlock instant access.
+            </DialogDescription>
+          </DialogHeader>
+
+          {selectedOfferForRedeem && (
+            <div className="space-y-4 py-2">
+              <div className="p-4 rounded-xl bg-muted/30 border border-border/70 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <div className="h-7 w-7 rounded-lg bg-gradient-to-br from-[#e67e22] via-orange-500 to-amber-500 flex items-center justify-center text-white shrink-0">
+                      <Store className="h-3.5 w-3.5" />
+                    </div>
+                    <span className="text-xs font-black uppercase text-foreground truncate">
+                      {selectedOfferForRedeem.denomination || 'Marketing App'}
+                    </span>
+                  </div>
+                  <GGDRewardBrandBadge
+                    customLogoUrl={globalRewardLogo}
+                    size="sm"
+                  />
+                </div>
+
+                <div className="flex items-center justify-between gap-2 pt-1 border-t border-border/40">
+                  <span className="text-xs text-muted-foreground font-medium">Item:</span>
+                  <span className="text-xs font-black text-foreground text-right">{selectedOfferForRedeem.title}</span>
+                </div>
+                <div className="flex items-center justify-between pt-2 border-t border-border/50">
+                  <span className="text-xs text-muted-foreground font-bold">Cost in Credits:</span>
+                  <span className="text-sm font-black text-orange-600 dark:text-orange-400 tabular-nums">
+                    {selectedOfferForRedeem.credit_cost.toLocaleString()} Credits
+                  </span>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3 text-xs p-3 rounded-xl bg-orange-500/5 border border-orange-500/20 tabular-nums">
+                <div>
+                  <span className="text-[11px] text-muted-foreground block font-medium">Current Balance</span>
+                  <span className="text-sm font-black text-foreground">{credits.toLocaleString()} Credits</span>
+                </div>
+                <div className="text-right">
+                  <span className="text-[11px] text-muted-foreground block font-medium">Balance After</span>
+                  <span className="text-sm font-black text-emerald-600 dark:text-emerald-400">
+                    {Math.max(0, credits - selectedOfferForRedeem.credit_cost).toLocaleString()} Credits
+                  </span>
+                </div>
+              </div>
+            </div>
+          )}
+
+          <DialogFooter className="gap-2 sm:gap-0">
+            <Button
+              variant="outline"
+              onClick={() => setIsConfirmOpen(false)}
+              className="min-h-[44px] sm:h-9 text-xs font-semibold rounded-xl"
+            >
+              Cancel
+            </Button>
+            <Button
+              onClick={handleConfirmRedeem}
+              disabled={redeeming}
+              className={`min-h-[44px] sm:h-9 font-bold text-xs rounded-xl gap-1.5 shadow-md ${REDEEM_PRIMARY_BTN_CLASS}`}
+            >
+              {redeeming ? (
+                <>
+                  <RefreshCw className="h-3.5 w-3.5 animate-spin" />
+                  Redeeming...
+                </>
+              ) : (
+                <>
+                  <Unlock className="h-3.5 w-3.5" />
+                  Confirm & Unlock
+                </>
+              )}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* UNIFIED CELEBRATORY UNLOCK MODAL */}
+      {unlockedOffer && (
+        <RedeemFallingAnimation
+          isOpen={isSuccessOpen}
+          onClose={() => setIsSuccessOpen(false)}
+          offer={unlockedOffer.offer}
+          appLink={unlockedOffer.appLink}
+          globalRewardLogo={globalRewardLogo}
+          userRemainingCredits={credits}
+        />
+      )}
     </div>
   );
 };

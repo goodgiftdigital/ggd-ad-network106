@@ -15,6 +15,7 @@ import {
   CheckCircle2,
   Eye,
   MousePointer,
+  Banknote,
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useFeatureToggles } from "@/hooks/useFeatureToggles";
@@ -22,12 +23,16 @@ import { useFeatureToggles } from "@/hooks/useFeatureToggles";
 interface AdvertisingSectionProps {
   businessName: string;
   userId: string;
+  nairaWalletBalance?: number;
+  onManageWallet?: () => void;
   onNavigateToTab?: (tab: string) => void;
 }
 
 export const AdvertisingSection: React.FC<AdvertisingSectionProps> = ({
   businessName,
   userId,
+  nairaWalletBalance,
+  onManageWallet,
   onNavigateToTab,
 }) => {
   const { isEnabled } = useFeatureToggles();
@@ -132,13 +137,20 @@ export const AdvertisingSection: React.FC<AdvertisingSectionProps> = ({
         <Card className="border-border/70 hover:border-green-500/60 transition-all shadow-sm">
           <CardContent className="p-4 flex flex-col justify-between h-full">
             <div>
-              <div className="flex items-center justify-between">
-                <div className="h-10 w-10 rounded-2xl bg-green-500/10 text-green-600 grid place-items-center">
+              <div className="flex items-center justify-between gap-2">
+                <div className="h-10 w-10 rounded-2xl bg-green-500/10 text-green-600 grid place-items-center shrink-0">
                   <Users className="h-5 w-5" />
                 </div>
-                <Badge variant="outline" className="text-[10px] border-green-300 text-green-700 bg-green-50">
-                  WhatsApp Status
-                </Badge>
+                <div className="flex items-center gap-1.5 flex-wrap justify-end">
+                  {typeof nairaWalletBalance === 'number' && (
+                    <Badge variant="outline" className="text-[10px] border-emerald-400/60 text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/40 font-black tabular-nums">
+                      Naira Wallet: ₦{nairaWalletBalance.toLocaleString()}
+                    </Badge>
+                  )}
+                  <Badge variant="outline" className="text-[10px] border-green-300 text-green-700 bg-green-50">
+                    WhatsApp Status
+                  </Badge>
+                </div>
               </div>
               <h4 className="font-bold text-sm text-foreground mt-3">
                 WhatsApp Status Syndicates
@@ -147,14 +159,29 @@ export const AdvertisingSection: React.FC<AdvertisingSectionProps> = ({
                 Pay verified WhatsApp syndicates to broadcast your flyers and offers directly to thousands of status viewers.
               </p>
             </div>
-            <Button
-              variant="outline"
-              onClick={() => dispatchNav('business-tasks')}
-              className="mt-4 h-10 w-full text-xs font-bold justify-between rounded-xl border-border/70 hover:border-green-500 text-foreground"
-            >
-              Create Syndicate Campaign
-              <ArrowRight className="h-4 w-4 text-green-600" />
-            </Button>
+            <div className="mt-4 space-y-2">
+              <Button
+                variant="outline"
+                onClick={() => dispatchNav('business-tasks')}
+                className="min-h-[40px] w-full text-xs font-bold justify-between rounded-xl border-border/70 hover:border-green-500 text-foreground"
+              >
+                Create Syndicate Campaign
+                <ArrowRight className="h-4 w-4 text-green-600" />
+              </Button>
+              {onManageWallet && (
+                <Button
+                  variant="ghost"
+                  onClick={onManageWallet}
+                  className="h-9 w-full text-xs font-bold justify-between rounded-xl bg-emerald-50/70 hover:bg-emerald-100/80 dark:bg-emerald-950/30 dark:hover:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300"
+                >
+                  <span className="flex items-center gap-1.5">
+                    <Banknote className="h-3.5 w-3.5" />
+                    Manage Syndicate Naira Wallet
+                  </span>
+                  <ArrowRight className="h-3.5 w-3.5" />
+                </Button>
+              )}
+            </div>
           </CardContent>
         </Card>
 

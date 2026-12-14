@@ -36,9 +36,11 @@ import {
 } from '@/services/locationService';
 import { usePresence } from '@/contexts/PresenceContext';
 import { OnlineStatusPill } from '@/components/presence/OnlineStatusBadge';
+import { useVerifiedBusinessAccess } from '@/hooks/useVerifiedBusinessAccess';
 
 const UserProfilePage = () => {
   const { isEnabled } = useFeatureToggles();
+  const { isVerifiedBusiness } = useVerifiedBusinessAccess();
   const { myVisibility, isSelfOnline, savingVisibility, setMyVisibility } = usePresence();
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -113,16 +115,32 @@ const UserProfilePage = () => {
     });
   }, []);
 
+  useEffect(() => {
+    if (!authUser?.id || !isVerifiedBusiness) {
+      setWallet(null);
+      return;
+    }
+    let active = true;
+    supabase
+      .from('task_wallets')
+      .select('*')
+      .eq('user_id', authUser.id)
+      .maybeSingle()
+      .then(({ data }) => {
+        if (active) setWallet(data || null);
+      });
+    return () => { active = false; };
+  }, [authUser?.id, isVerifiedBusiness]);
+
   const load = async () => {
     setLoading(true);
     const { data: { user } } = await supabase.auth.getUser();
     if (!user) { setLoading(false); return; }
     setAuthUser(user);
 
-    const [{ data: p }, { data: r }, { data: w }, { data: cats }] = await Promise.all([
+    const [{ data: p }, { data: r }, { data: cats }] = await Promise.all([
       supabase.from('profiles').select('*').eq('user_id', user.id).maybeSingle(),
       supabase.from('user_roles').select('role').eq('user_id', user.id),
-      supabase.from('task_wallets').select('*').eq('user_id', user.id).maybeSingle(),
       supabase.from('business_categories').select('id,name').eq('is_active', true).order('sort_order'),
     ]);
     setProfile(p);
@@ -130,7 +148,6 @@ const UserProfilePage = () => {
     setPushPermission(getPushPermission());
     setCategories((cats as any) || []);
     setRoles((r || []).map(x => x.role));
-    setWallet(w);
     setDisplayName(p?.display_name || '');
     setBusinessName(p?.business_name || '');
     setBusinessDescription(p?.business_description || '');
@@ -539,15 +556,17 @@ const UserProfilePage = () => {
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-2 mt-4">
-            <div className="bg-white/15 rounded-xl p-3 text-center backdrop-blur border border-white/20">
-              <p className="text-[9px] uppercase tracking-wider font-semibold opacity-90">Naira Task Wallet</p>
-              <p className="text-xl font-black mt-0.5">₦{Number(wallet?.balance || 0).toLocaleString()}</p>
-              <p className="text-[9px] opacity-75">Funded: ₦{Number(wallet?.total_funded || 0).toLocaleString()}</p>
-            </div>
+          <div className={`grid ${isVerifiedBusiness ? 'grid-cols-2' : 'grid-cols-1'} gap-2 mt-4`}>
+            {isVerifiedBusiness && (
+              <div className="bg-white/15 rounded-xl p-3 text-center backdrop-blur border border-white/20">
+                <p className="text-[9px] uppercase tracking-wider font-semibold opacity-90">Naira Task Wallet</p>
+                <p className="text-xl font-black mt-0.5 tabular-nums">₦{Number(wallet?.balance || 0).toLocaleString()}</p>
+                <p className="text-[9px] opacity-75">Funded: ₦{Number(wallet?.total_funded || 0).toLocaleString()}</p>
+              </div>
+            )}
             <div className="bg-white/15 rounded-xl p-3 text-center backdrop-blur border border-white/20">
               <p className="text-[9px] uppercase tracking-wider font-semibold opacity-90">GGG Credits</p>
-              <p className="text-xl font-black mt-0.5">{profile?.credits ?? 0} <span className="text-xs font-normal opacity-80">cr</span></p>
+              <p className="text-xl font-black mt-0.5 tabular-nums">{profile?.credits ?? 0} <span className="text-xs font-normal opacity-80">cr</span></p>
               <p className="text-[9px] opacity-75">In-app currency</p>
             </div>
           </div>

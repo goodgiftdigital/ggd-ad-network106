@@ -14,7 +14,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, Di
 import {
   Briefcase, Upload, Loader2, Plus, Eye, CheckCircle, Clock, XCircle, Image as ImageIcon,
   User, MapPin, Calendar, Search, Archive, BarChart3, Trophy, Hourglass, Trash2, ChevronRight, Megaphone,
-  Globe, CheckCheck, Sparkles, Link2,
+  Globe, CheckCheck, Sparkles, Link2, Banknote, ShieldAlert, ChevronDown, ChevronUp, Coins,
 } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
@@ -28,6 +28,10 @@ import { ProductPhotoViewerModal } from "@/components/ProductPhotoViewerModal";
 import { generateBannerIdempotencyKey } from "@/lib/bannerAds";
 import { createBannerAdIdempotent } from "@/services/bannerAdService";
 import { safeNonNegativeInt } from "@/lib/taskWorkflow";
+import TaskWalletFunding, { GGD_TASK_WALLET_UPDATED_EVENT } from "@/components/TaskWalletFunding";
+import { useVerifiedBusinessAccess } from "@/hooks/useVerifiedBusinessAccess";
+import { BusinessVerificationModal } from "@/components/business/BusinessVerificationModal";
+import { GGD_CREDITS_UPDATED_EVENT } from "@/services/redeemMarketplaceService";
 
 const DEFAULT_PLATFORMS = [
   { platform_key: 'whatsapp', platform_name: 'WhatsApp Status', price_per_task: 50, is_active: true },
@@ -40,14 +44,37 @@ const DEFAULT_PLATFORMS = [
   { platform_key: 'twitter', platform_name: 'Twitter/X', price_per_task: 50, is_active: true },
 ];
 
-const BusinessTaskCreator = () => {
+interface BusinessTaskCreatorProps {
+  isVerifiedBusiness?: boolean;
+  onNavigate?: (tab: string) => void;
+}
+
+const BusinessTaskCreator: React.FC<BusinessTaskCreatorProps> = ({
+  isVerifiedBusiness: isVerifiedProp,
+  onNavigate,
+}) => {
   const { isEnabled } = useFeatureToggles();
   const { requireActivation } = useActivationStatus();
+  const {
+    isVerifiedBusiness: hookVerifiedBusiness,
+    loading: verificationLoading,
+    refresh: refreshVerifiedAccess,
+  } = useVerifiedBusinessAccess();
+  const canAccessSyndicateWallet =
+    typeof isVerifiedProp === 'boolean' ? isVerifiedProp : hookVerifiedBusiness;
+  const isCheckingVerification =
+    typeof isVerifiedProp === 'boolean' ? false : verificationLoading;
+
   const allowNonWhatsapp = isEnabled('syndicate_non_whatsapp_channels');
   const [tasks, setTasks] = useState<any[]>([]);
   const [allAssignments, setAllAssignments] = useState<any[]>([]);
   const [profilesMap, setProfilesMap] = useState<Record<string, any>>({});
-  const [wallet, setWallet] = useState<any>(null);
+  const [taskWallet, setTaskWallet] = useState<any>(null);
+  const [showWalletManager, setShowWalletManager] = useState(false);
+  const [showInlineWalletFunding, setShowInlineWalletFunding] = useState(false);
+  const [showVerificationModal, setShowVerificationModal] = useState(false);
+  const [currentUserId, setCurrentUserId] = useState<string>('');
+  const [userDisplayName, setUserDisplayName] = useState<string>('');
   const [isCreating, setIsCreating] = useState(false);
   const [loading, setLoading] = useState(true);
   const [uploading, setUploading] = useState(false);
@@ -80,15 +107,52 @@ const BusinessTaskCreator = () => {
   const [convertingTaskTarget, setConvertingTaskTarget] = useState<any | null>(null);
   const [convertDaysInput, setConvertDaysInput] = useState('7');
 
-  useEffect(() => { fetchData(); }, []);
+  useEffect(() => {
+    const handleWalletEvent = (event: Event) => {
+      const detail = (event as CustomEvent)?.detail;
+      if (detail && canAccessSyndicateWallet) {
+        setTaskWallet(detail);
+      }
+    };
+    if (typeof window !== 'undefined') {
+      window.addEventListener(GGD_TASK_WALLET_UPDATED_EVENT, handleWalletEvent);
+    }
+    return () => {
+      if (typeof window !== 'undefined') {
+        window.removeEventListener(GGD_TASK_WALLET_UPDATED_EVENT, handleWalletEvent);
+      }
+    };
+  }, [canAccessSyndicateWallet]);
+
+  useEffect(() => {
+    if (!isCheckingVerification) {
+      fetchData();
+    }
+  }, [canAccessSyndicateWallet, isCheckingVerification]);
 
   const fetchData = async () => {
     const { data: { user } } = await supabase.auth.getUser();
-    if (!user) return;
+    if (!user) {
+      setLoading(false);
+      return;
+    }
+    setCurrentUserId(user.id);
 
-    const [tasksRes, profileRes, pricingRes, assignmentsRes, rateRes, pctRes, configRes, shortLinksRes] = await Promise.all([
+    if (!canAccessSyndicateWallet) {
+      const { data: prof } = await supabase
+        .from('profiles')
+        .select('display_name, business_name')
+        .eq('user_id', user.id)
+        .maybeSingle();
+      setUserDisplayName(prof?.business_name || prof?.display_name || user.email?.split('@')[0] || 'Business');
+      setTaskWallet(null);
+      setLoading(false);
+      return;
+    }
+
+    const [tasksRes, profileRes, pricingRes, assignmentsRes, rateRes, pctRes, configRes, shortLinksRes, taskWalletRes] = await Promise.all([
       supabase.from('syndicate_tasks').select('*').eq('business_user_id', user.id).order('created_at', { ascending: false }),
-      supabase.from('profiles').select('credits, login_bonus_credits').eq('user_id', user.id).maybeSingle(),
+      supabase.from('profiles').select('credits, login_bonus_credits, display_name, business_name').eq('user_id', user.id).maybeSingle(),
       supabase.from('platform_pricing').select('*').order('platform_name'),
       supabase.from('syndicate_task_assignments').select('*'),
       supabase.from('app_settings').select('value').eq('key', 'credit_exchange_rate').maybeSingle(),
@@ -99,8 +163,10 @@ const BusinessTaskCreator = () => {
         'syndicate_fixed_campaign_price',
       ]),
       supabase.from('short_links').select('*').eq('user_id', user.id).order('created_at', { ascending: false }),
+      supabase.from('task_wallets').select('*').eq('user_id', user.id).maybeSingle(),
     ]);
 
+    setUserDisplayName(profileRes.data?.business_name || profileRes.data?.display_name || user.email?.split('@')[0] || 'Business');
     setMySavedShortLinks(shortLinksRes.data || []);
 
     const { data: setting } = await supabase.from('app_settings').select('value').eq('key', 'banner_credit_cost_per_day').maybeSingle();
@@ -131,7 +197,23 @@ const BusinessTaskCreator = () => {
     setTasks(tasksRes.data || []);
     setCredits(Number(profileRes.data?.credits || 0));
     setLoginBonusCredits(Number((profileRes.data as any)?.login_bonus_credits || 0));
-    setWallet({ balance: Number(profileRes.data?.credits || 0) * (r || 0.48) });
+
+    let activeWallet = taskWalletRes.data || null;
+    if (!activeWallet) {
+      try {
+        await supabase.from('task_wallets').insert({ user_id: user.id, balance: 0, total_funded: 0 } as any);
+        const { data: createdWallet } = await supabase
+          .from('task_wallets')
+          .select('*')
+          .eq('user_id', user.id)
+          .maybeSingle();
+        activeWallet = createdWallet || null;
+      } catch {
+        // Non-blocking auto-provision
+      }
+    }
+    setTaskWallet(activeWallet);
+
     const existingPricing = pricingRes.data || [];
     const mergedPricing: any[] = [];
     DEFAULT_PLATFORMS.forEach(dp => {
@@ -219,6 +301,9 @@ const BusinessTaskCreator = () => {
       }
 
       toast.success(`Task created! ${res?.credits_debited || ''} GGD credits debited.`);
+      if (typeof window !== 'undefined' && typeof res?.remaining_credits === 'number') {
+        window.dispatchEvent(new CustomEvent(GGD_CREDITS_UPDATED_EVENT, { detail: { credits: res.remaining_credits } }));
+      }
       setForm({ title: '', description: '', share_link: '', max_syndicates: '10', placements: [], target_state: '', approval_mode: 'manual' });
       setFlyerUrl('');
       setIsCreating(false);
@@ -394,7 +479,64 @@ const BusinessTaskCreator = () => {
     return map;
   }, [tasks, allAssignments]);
 
-  if (loading) return <div className="text-center py-8 text-muted-foreground"><Loader2 className="h-5 w-5 animate-spin inline" /></div>;
+  if (isCheckingVerification || loading) return <div className="text-center py-8 text-muted-foreground"><Loader2 className="h-5 w-5 animate-spin inline" /></div>;
+
+  if (!canAccessSyndicateWallet) {
+    return (
+      <div className="space-y-4">
+        <Card className="border-amber-500/40 bg-gradient-to-br from-amber-500/10 via-orange-500/5 to-card shadow-sm rounded-3xl overflow-hidden">
+          <CardContent className="p-6 sm:p-8 text-center space-y-4">
+            <div className="h-14 w-14 rounded-2xl bg-amber-500/15 text-amber-600 dark:text-amber-400 grid place-items-center mx-auto">
+              <ShieldAlert className="h-7 w-7" />
+            </div>
+            <div className="space-y-1.5 max-w-md mx-auto">
+              <Badge variant="outline" className="border-amber-500/50 bg-amber-100/80 dark:bg-amber-950/60 text-amber-800 dark:text-amber-200 text-[10px] font-black uppercase tracking-wider">
+                Verified Businesses Only
+              </Badge>
+              <h2 className="text-lg font-black text-foreground">
+                Verified Business Required for Syndicate Campaigns &amp; Naira Wallet
+              </h2>
+              <p className="text-xs text-muted-foreground leading-relaxed">
+                Ordinary members earn and redeem GGG Credits in the Redeem Hub. Verify your business identity with NIN or CAC to unlock Syndicate task creation and manage your Syndicate Naira Wallet.
+              </p>
+            </div>
+            <div className="flex flex-col sm:flex-row items-center justify-center gap-2.5 pt-1">
+              <Button
+                onClick={() => setShowVerificationModal(true)}
+                className="min-h-[44px] px-6 text-xs font-black bg-gradient-to-r from-amber-500 via-orange-500 to-red-600 text-white rounded-xl shadow-md"
+              >
+                <ShieldAlert className="h-4 w-4 mr-1.5" />
+                Verify Business Identity
+              </Button>
+              {onNavigate && (
+                <Button
+                  variant="outline"
+                  onClick={() => onNavigate('my-business')}
+                  className="min-h-[44px] px-5 text-xs font-bold rounded-xl"
+                >
+                  Open Business Portal
+                </Button>
+              )}
+            </div>
+          </CardContent>
+        </Card>
+
+        {currentUserId && (
+          <BusinessVerificationModal
+            open={showVerificationModal}
+            onOpenChange={setShowVerificationModal}
+            userId={currentUserId}
+            currentProfileName={userDisplayName}
+            currentBusinessName={userDisplayName}
+            onVerificationComplete={async () => {
+              await refreshVerifiedAccess();
+              fetchData();
+            }}
+          />
+        )}
+      </div>
+    );
+  }
 
   const activeTasks = tasks.filter(t => t.status === 'active');
   const completedTasks = tasks.filter(t => t.status !== 'active');
@@ -515,30 +657,60 @@ const BusinessTaskCreator = () => {
 
   return (
     <div className="space-y-4">
-      {/* Hero / Wallet Summary */}
-      <div className="rounded-2xl overflow-hidden shadow-lg bg-gradient-to-br from-emerald-500 via-green-600 to-teal-700 text-white p-5 relative">
-        <div className="absolute -right-10 -top-10 h-40 w-40 rounded-full bg-white/10 blur-2xl" />
-        <div className="relative">
-          <div className="flex items-center gap-2 text-xs uppercase tracking-wider opacity-90">
-            <Briefcase className="h-3.5 w-3.5" /> Business Console
+      {/* Hero / Syndicate Naira Wallet & Campaign Credits Summary */}
+      <div className="rounded-2xl overflow-hidden shadow-lg bg-gradient-to-br from-emerald-600 via-green-600 to-teal-700 text-white p-5 relative">
+        <div className="relative space-y-4">
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            <div className="flex items-center gap-2 text-xs uppercase tracking-wider opacity-95 font-bold">
+              <Briefcase className="h-3.5 w-3.5" /> Verified Business Syndicate Console
+            </div>
+            <Button
+              size="sm"
+              type="button"
+              onClick={() => setShowWalletManager((prev) => !prev)}
+              className="h-8 px-3 text-[11px] font-black rounded-xl bg-white text-emerald-700 hover:bg-emerald-50 shadow-sm"
+            >
+              <Banknote className="h-3.5 w-3.5 mr-1" />
+              {showWalletManager ? 'Hide Naira Wallet' : 'Manage Naira Wallet'}
+            </Button>
           </div>
-          <p className="text-[11px] mt-3 opacity-80">GGG Credits</p>
-          <p className="text-4xl font-black mt-0.5">{credits.toLocaleString()} <span className="text-sm font-semibold opacity-80">cr</span></p>
-          <p className="text-[11px] opacity-80 mt-0.5">≈ ₦{(credits * exchangeRate).toLocaleString()}</p>
-          <div className="grid grid-cols-3 gap-2 mt-4">
+
+          <div className="grid sm:grid-cols-2 gap-3">
+            <div className="bg-white/15 rounded-xl p-3.5 backdrop-blur border border-white/20">
+              <p className="text-[10px] uppercase tracking-wider font-bold opacity-85">Syndicate Naira Wallet</p>
+              <p className="text-3xl font-black mt-0.5 tabular-nums">
+                ₦{Number(taskWallet?.balance || 0).toLocaleString()}
+              </p>
+              <p className="text-[11px] opacity-85 mt-0.5 tabular-nums">
+                Funded: ₦{Number(taskWallet?.total_funded || 0).toLocaleString()} · Spent: ₦{Number(taskWallet?.total_spent || 0).toLocaleString()}
+              </p>
+            </div>
+
+            <div className="bg-white/15 rounded-xl p-3.5 backdrop-blur border border-white/20">
+              <p className="text-[10px] uppercase tracking-wider font-bold opacity-85">GGG Campaign Credits</p>
+              <p className="text-3xl font-black mt-0.5 tabular-nums">
+                {credits.toLocaleString()} <span className="text-sm font-semibold opacity-80">cr</span>
+              </p>
+              <p className="text-[11px] opacity-85 mt-0.5 tabular-nums">
+                ≈ ₦{Math.round(credits * exchangeRate).toLocaleString()}
+              </p>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-3 gap-2">
             <div className="bg-white/15 rounded-lg p-2 text-center backdrop-blur">
               <Hourglass className="h-3 w-3 mx-auto opacity-80" />
-              <p className="text-base font-bold mt-1">{visibleActive.length}</p>
+              <p className="text-base font-bold mt-1 tabular-nums">{visibleActive.length}</p>
               <p className="text-[9px] opacity-80 uppercase">Active</p>
             </div>
             <div className="bg-white/15 rounded-lg p-2 text-center backdrop-blur">
               <Trophy className="h-3 w-3 mx-auto opacity-80" />
-              <p className="text-base font-bold mt-1">{allCompleted.length}</p>
+              <p className="text-base font-bold mt-1 tabular-nums">{allCompleted.length}</p>
               <p className="text-[9px] opacity-80 uppercase">Completed</p>
             </div>
             <div className="bg-white/15 rounded-lg p-2 text-center backdrop-blur">
               <BarChart3 className="h-3 w-3 mx-auto opacity-80" />
-              <p className="text-base font-bold mt-1">{allAssignments.filter(a => a.status === 'approved').length}</p>
+              <p className="text-base font-bold mt-1 tabular-nums">{allAssignments.filter(a => a.status === 'approved').length}</p>
               <p className="text-[9px] opacity-80 uppercase">Done</p>
             </div>
           </div>
@@ -546,18 +718,59 @@ const BusinessTaskCreator = () => {
       </div>
 
       {/* Quick action grid */}
-      <div className="grid grid-cols-2 gap-2.5">
+      <div className="grid grid-cols-3 gap-2.5">
         <Button onClick={() => setIsCreating(true)}
-          className="h-auto py-3.5 flex-col gap-1 bg-gradient-to-r from-orange-500 to-red-600 text-white shadow-md rounded-xl">
+          className="h-auto min-h-[52px] py-3 flex-col gap-1 bg-gradient-to-r from-[#e67e22] via-orange-500 to-red-600 text-white shadow-md rounded-xl">
           <Plus className="h-5 w-5" />
           <span className="text-xs font-semibold">New Campaign</span>
         </Button>
+        <Button
+          variant={showWalletManager ? 'default' : 'outline'}
+          onClick={() => setShowWalletManager((prev) => !prev)}
+          className={`h-auto min-h-[52px] py-3 flex-col gap-1 rounded-xl border-2 ${
+            showWalletManager
+              ? 'bg-emerald-600 hover:bg-emerald-700 text-white border-emerald-600'
+              : 'border-emerald-500/40 text-emerald-700 dark:text-emerald-300 hover:bg-emerald-50 dark:hover:bg-emerald-950/30'
+          }`}
+        >
+          <Banknote className="h-5 w-5" />
+          <span className="text-xs font-semibold">Naira Wallet</span>
+        </Button>
         <Button variant="outline" onClick={fetchData}
-          className="h-auto py-3.5 flex-col gap-1 rounded-xl border-2">
+          className="h-auto min-h-[52px] py-3 flex-col gap-1 rounded-xl border-2">
           <Eye className="h-5 w-5 text-orange-600" />
           <span className="text-xs font-semibold">Refresh</span>
         </Button>
       </div>
+
+      {/* Dedicated Syndicate Naira Wallet Management Panel */}
+      {showWalletManager && (
+        <Card className="border-emerald-500/40 shadow-sm rounded-2xl overflow-hidden">
+          <CardHeader className="pb-2 border-b border-emerald-500/20 bg-emerald-50/40 dark:bg-emerald-950/20 flex flex-row items-center justify-between">
+            <CardTitle className="text-sm font-black text-foreground flex items-center gap-2">
+              <Banknote className="h-4 w-4 text-emerald-600" />
+              Manage Syndicate Naira Wallet
+            </CardTitle>
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={() => setShowWalletManager(false)}
+              className="h-7 text-xs font-bold"
+            >
+              Close
+            </Button>
+          </CardHeader>
+          <CardContent className="p-4">
+            <TaskWalletFunding
+              isVerifiedBusiness={true}
+              credits={credits}
+              exchangeRate={exchangeRate}
+              onWalletUpdated={(w) => setTaskWallet(w)}
+              onNavigate={onNavigate}
+            />
+          </CardContent>
+        </Card>
+      )}
 
       {isCreating && (
         <div className="space-y-3">
@@ -736,12 +949,63 @@ const BusinessTaskCreator = () => {
               </div>
             )}
 
-            <Card className="bg-orange-50 dark:bg-orange-950/30 border-orange-200 dark:border-orange-800">
-              <CardContent className="p-3">
-                <p className="text-xs text-orange-800 dark:text-orange-300">
-                  Total Cost: <strong>{Math.ceil(totalCostPreview / exchangeRate)} GGD credits</strong>
-                  <span className="opacity-70"> (≈ ₦{totalCostPreview.toLocaleString()})</span>
-                </p>
+            <Card className="bg-orange-50/90 dark:bg-orange-950/30 border-orange-200 dark:border-orange-800 rounded-2xl">
+              <CardContent className="p-3.5 space-y-3">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                  <div>
+                    <p className="text-[11px] font-black uppercase tracking-wider text-orange-800 dark:text-orange-300">
+                      Campaign Budget &amp; Naira Wallet Check
+                    </p>
+                    <p className="text-xs text-orange-900 dark:text-orange-200 mt-0.5 tabular-nums">
+                      Total Cost: <strong>{Math.ceil(totalCostPreview / exchangeRate).toLocaleString()} GGD credits</strong>
+                      <span className="opacity-80"> (≈ ₦{totalCostPreview.toLocaleString()})</span>
+                    </p>
+                  </div>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => setShowInlineWalletFunding((prev) => !prev)}
+                    className="h-8 text-[11px] font-bold border-emerald-500/50 text-emerald-700 dark:text-emerald-300 bg-background hover:bg-emerald-50 dark:hover:bg-emerald-950/40 rounded-xl shrink-0"
+                  >
+                    <Banknote className="h-3.5 w-3.5 mr-1" />
+                    Fund / Manage Naira Wallet
+                    {showInlineWalletFunding ? <ChevronUp className="h-3.5 w-3.5 ml-1" /> : <ChevronDown className="h-3.5 w-3.5 ml-1" />}
+                  </Button>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2 text-xs">
+                  <div className="rounded-xl bg-background/90 border border-border/70 p-2.5">
+                    <p className="text-[10px] font-bold uppercase text-muted-foreground flex items-center gap-1">
+                      <Banknote className="h-3 w-3 text-emerald-600" /> Syndicate Naira Wallet
+                    </p>
+                    <p className="text-sm font-black text-emerald-600 dark:text-emerald-400 mt-0.5 tabular-nums">
+                      ₦{Number(taskWallet?.balance || 0).toLocaleString()}
+                    </p>
+                  </div>
+                  <div className="rounded-xl bg-background/90 border border-border/70 p-2.5">
+                    <p className="text-[10px] font-bold uppercase text-muted-foreground flex items-center gap-1">
+                      <Coins className="h-3 w-3 text-orange-500" /> Available Credits
+                    </p>
+                    <p className="text-sm font-black text-foreground mt-0.5 tabular-nums">
+                      {credits.toLocaleString()} cr
+                    </p>
+                  </div>
+                </div>
+
+                {showInlineWalletFunding && (
+                  <div className="pt-2 border-t border-orange-200/70 dark:border-orange-800/60">
+                    <TaskWalletFunding
+                      isVerifiedBusiness={true}
+                      embedded={true}
+                      campaignCostNaira={totalCostPreview}
+                      credits={credits}
+                      exchangeRate={exchangeRate}
+                      onWalletUpdated={(w) => setTaskWallet(w)}
+                      onNavigate={onNavigate}
+                    />
+                  </div>
+                )}
               </CardContent>
             </Card>
 

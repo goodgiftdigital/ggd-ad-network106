@@ -27,10 +27,12 @@ import {
   Lock,
   ShieldAlert,
   ShieldCheck,
+  Banknote,
 } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { useFeatureToggles } from "@/hooks/useFeatureToggles";
+import TaskWalletFunding, { GGD_TASK_WALLET_UPDATED_EVENT } from "@/components/TaskWalletFunding";
 
 // Subcomponents
 import { AddListingChoiceModal } from "./business/AddListingChoiceModal";
@@ -66,6 +68,7 @@ export const BusinessStorefront: React.FC<BusinessStorefrontProps> = ({ onNaviga
   const [userId, setUserId] = useState<string>('');
   const [listings, setListings] = useState<any[]>([]);
   const [categories, setCategories] = useState<any[]>([]);
+  const [taskWallet, setTaskWallet] = useState<any>(null);
   const [loading, setLoading] = useState(true);
 
   // Active Tab
@@ -164,6 +167,20 @@ export const BusinessStorefront: React.FC<BusinessStorefrontProps> = ({ onNaviga
       if (!listErr && listData) {
         setListings(listData);
       }
+
+      // 5. Fetch verified business Syndicate Naira Wallet (only when verified)
+      const isUserVerifiedNow = Boolean(
+        bp?.is_verified === true ||
+        prof?.is_verified === true
+      );
+      if (isUserVerifiedNow) {
+        const { data: tw } = await supabase
+          .from('task_wallets')
+          .select('*')
+          .eq('user_id', user.id)
+          .maybeSingle();
+        if (tw) setTaskWallet(tw);
+      }
     } catch (err: any) {
       console.error("Error loading business workspace:", err);
       toast.error("Failed to load business data");
@@ -185,8 +202,19 @@ export const BusinessStorefront: React.FC<BusinessStorefrontProps> = ({ onNaviga
       }
     });
 
+    const handleWalletEvent = (event: Event) => {
+      const detail = (event as CustomEvent)?.detail;
+      if (detail) setTaskWallet(detail);
+    };
+    if (typeof window !== 'undefined') {
+      window.addEventListener(GGD_TASK_WALLET_UPDATED_EVENT, handleWalletEvent);
+    }
+
     return () => {
       if (unsubscribeVerif) unsubscribeVerif();
+      if (typeof window !== 'undefined') {
+        window.removeEventListener(GGD_TASK_WALLET_UPDATED_EVENT, handleWalletEvent);
+      }
     };
   }, []);
 
@@ -196,6 +224,23 @@ export const BusinessStorefront: React.FC<BusinessStorefrontProps> = ({ onNaviga
     profile?.is_verified === true ||
     userProfile?.is_verified === true
   );
+
+  useEffect(() => {
+    if (!isVerified || !userId) {
+      setTaskWallet(null);
+      return;
+    }
+    let active = true;
+    supabase
+      .from('task_wallets')
+      .select('*')
+      .eq('user_id', userId)
+      .maybeSingle()
+      .then(({ data }) => {
+        if (active && data) setTaskWallet(data);
+      });
+    return () => { active = false; };
+  }, [isVerified, userId]);
 
   const canAccessBusinessInside = Boolean(
     hookCanAccessBusinessInside ||
@@ -490,6 +535,12 @@ export const BusinessStorefront: React.FC<BusinessStorefrontProps> = ({ onNaviga
               {!isVerified && <Lock className="h-3 w-3 text-amber-500 ml-1 inline" />}
             </TabsTrigger>
 
+            <TabsTrigger value="naira-wallet" className="rounded-xl text-xs font-bold px-3 sm:px-4 h-10 gap-1.5 data-[state=active]:bg-background data-[state=active]:shadow-sm">
+              <Banknote className="h-3.5 w-3.5 text-emerald-600" />
+              Naira Wallet
+              {!isVerified && <Lock className="h-3 w-3 text-amber-500 ml-1 inline" />}
+            </TabsTrigger>
+
             <TabsTrigger value="performance" className="rounded-xl text-xs font-bold px-3 sm:px-4 h-10 gap-1.5 data-[state=active]:bg-background data-[state=active]:shadow-sm">
               <BarChart3 className="h-3.5 w-3.5 text-indigo-600" />
               Performance
@@ -617,7 +668,7 @@ export const BusinessStorefront: React.FC<BusinessStorefrontProps> = ({ onNaviga
           )}
 
           {/* Quick Metrics & Highlights */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+          <div className={`grid grid-cols-2 ${isVerified ? 'sm:grid-cols-3 lg:grid-cols-5' : 'sm:grid-cols-4'} gap-3`}>
             <Card
               onClick={() => handleNavigateTab('products')}
               className="border-border/70 hover:border-blue-500/50 cursor-pointer transition-all shadow-sm group"
@@ -689,6 +740,28 @@ export const BusinessStorefront: React.FC<BusinessStorefrontProps> = ({ onNaviga
                 </p>
               </CardContent>
             </Card>
+
+            {isVerified && (
+              <Card
+                onClick={() => handleNavigateTab('naira-wallet')}
+                className="col-span-2 sm:col-span-1 border-emerald-500/30 hover:border-emerald-500 cursor-pointer transition-all shadow-sm group bg-emerald-50/30 dark:bg-emerald-950/15"
+              >
+                <CardContent className="p-4">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-bold text-muted-foreground">Naira Wallet</span>
+                    <div className="h-8 w-8 rounded-xl bg-emerald-500/15 text-emerald-600 grid place-items-center group-hover:scale-110 transition-transform">
+                      <Banknote className="h-4 w-4" />
+                    </div>
+                  </div>
+                  <p className="text-2xl font-black text-emerald-600 dark:text-emerald-400 mt-2 tabular-nums">
+                    ₦{Number(taskWallet?.balance || 0).toLocaleString()}
+                  </p>
+                  <p className="text-[11px] text-emerald-700 dark:text-emerald-300 font-bold mt-0.5 flex items-center gap-1">
+                    Manage Wallet <ArrowRight className="h-3 w-3" />
+                  </p>
+                </CardContent>
+              </Card>
+            )}
           </div>
 
           {/* Verified Business Exclusive: The Business Inside Your Business Card */}
@@ -1228,7 +1301,25 @@ export const BusinessStorefront: React.FC<BusinessStorefrontProps> = ({ onNaviga
             <AdvertisingSection
               businessName={profile?.business_name || 'Your Business'}
               userId={userId}
+              nairaWalletBalance={Number(taskWallet?.balance || 0)}
+              onManageWallet={() => handleNavigateTab('naira-wallet')}
               onNavigateToTab={handleNavigateTab}
+            />
+          )}
+        </TabsContent>
+
+        {/* ========================================================================= */}
+        {/* TAB 8: VERIFIED SYNDICATE NAIRA WALLET MANAGEMENT                         */}
+        {/* ========================================================================= */}
+        <TabsContent value="naira-wallet">
+          {!isVerified ? (
+            renderLockedGate("Syndicate Naira Wallet")
+          ) : (
+            <TaskWalletFunding
+              isVerifiedBusiness={true}
+              credits={userProfile?.credits || 0}
+              onWalletUpdated={(w) => setTaskWallet(w)}
+              onNavigate={onNavigate}
             />
           )}
         </TabsContent>

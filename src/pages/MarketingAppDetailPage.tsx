@@ -45,13 +45,23 @@ import {
   splitHeadlineEmphasis,
 } from '@/lib/marketingApps';
 import {
+  getGlobalRewardLogo,
   GGD_CREDITS_UPDATED_EVENT,
   getUserRedeemedOfferIds,
   NetworkProvider,
+  RedeemOffer,
   redeemOfferWithCredits,
 } from '@/services/redeemMarketplaceService';
 import { calculateRedeemProgress, formatCreditNumber } from '@/lib/redeemProgress';
 import { playRedeemSound } from '@/utils/redeemSound';
+import {
+  REDEEM_FREE_BTN_CLASS,
+  REDEEM_OPEN_BTN_CLASS,
+  REDEEM_PRIMARY_BTN_CLASS,
+  REDEEM_SHORTAGE_BTN_CLASS,
+  RedeemProgressMeter,
+} from '@/components/redeem/RedeemActionControls';
+import { RedeemFallingAnimation } from '@/components/RedeemFallingAnimation';
 
 const MarketingAppDetailPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
@@ -63,6 +73,7 @@ const MarketingAppDetailPage: React.FC = () => {
   const [currentUser, setCurrentUser] = useState<any>(null);
   const [credits, setCredits] = useState(0);
   const [redeemedIds, setRedeemedIds] = useState<string[]>([]);
+  const [globalRewardLogo, setGlobalRewardLogo] = useState<string | null>(null);
 
   // Media stage state
   const [activeImage, setActiveImage] = useState<string | null>(null);
@@ -73,6 +84,8 @@ const MarketingAppDetailPage: React.FC = () => {
   // Unlock modal state
   const [isConfirmOpen, setIsConfirmOpen] = useState(false);
   const [unlocking, setUnlocking] = useState(false);
+  const [unlockedOffer, setUnlockedOffer] = useState<{ offer: RedeemOffer; appLink: string } | null>(null);
+  const [isSuccessOpen, setIsSuccessOpen] = useState(false);
 
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'auto' });
@@ -95,11 +108,13 @@ const MarketingAppDetailPage: React.FC = () => {
   const loadPageData = async (appId: string) => {
     setLoading(true);
     try {
-      const [{ app: foundApp, relatedApps: others }, authRes] = await Promise.all([
+      const [{ app: foundApp, relatedApps: others }, authRes, rewardLogo] = await Promise.all([
         fetchMarketingAppById(appId),
         supabase.auth.getUser(),
+        getGlobalRewardLogo().catch(() => null),
       ]);
 
+      setGlobalRewardLogo(rewardLogo);
       setApp(foundApp);
       setRelatedApps(others);
 
@@ -207,7 +222,7 @@ const MarketingAppDetailPage: React.FC = () => {
     setUnlocking(true);
     try {
       const cost = Number(app.credit_cost) || 0;
-      const res = await redeemOfferWithCredits(currentUser.id, {
+      const offerPayload: RedeemOffer = {
         id: app.id,
         title: app.title,
         description: app.description || '',
@@ -220,14 +235,16 @@ const MarketingAppDetailPage: React.FC = () => {
         type: app.redeem_type || 'marketing_app',
         network: (app.network as NetworkProvider) || 'all',
         denomination: app.denomination || app.sales_badge,
-      });
+      };
+      const res = await redeemOfferWithCredits(currentUser.id, offerPayload);
 
       setCredits(res.remainingCredits);
       setRedeemedIds((prev) => Array.from(new Set([...prev, app.id])));
       setIsConfirmOpen(false);
+      setUnlockedOffer({ offer: offerPayload, appLink: res.appLink });
+      setIsSuccessOpen(true);
       playRedeemSound?.();
-      toast.success(`${app.title} unlocked! Launching your access link now.`);
-      openExternalTool(res.appLink);
+      toast.success(`${app.title} unlocked!`);
     } catch (err: any) {
       toast.error(err?.message || 'Unable to unlock this item');
     } finally {
@@ -582,53 +599,24 @@ const MarketingAppDetailPage: React.FC = () => {
                 {/* Primary Conversion CTA & Live Redemption Progress */}
                 <div className="space-y-3 pt-1">
                   {!isUnlocked && !isFree && currentUser && (
-                    <div className="space-y-1.5 p-3 rounded-2xl bg-muted/40 border border-border/70">
-                      <div className="flex items-center justify-between gap-2 text-xs">
-                        <span
-                          className={`font-bold tabular-nums ${
-                            progress.canRedeem ? 'text-emerald-600 dark:text-emerald-400' : 'text-foreground'
-                          }`}
-                        >
-                          {progress.statusText}
-                        </span>
-                        <span
-                          className={`font-black tabular-nums ${
-                            progress.canRedeem ? 'text-emerald-600 dark:text-emerald-400' : 'text-orange-600 dark:text-orange-400'
-                          }`}
-                        >
-                          {progress.progressPercent}%
-                        </span>
-                      </div>
-                      <div
-                        role="progressbar"
-                        aria-label={`${app.title} redemption progress`}
-                        aria-valuemin={0}
-                        aria-valuemax={100}
-                        aria-valuenow={progress.progressPercent}
-                        className="h-2 w-full rounded-full bg-muted overflow-hidden border border-border/40"
-                      >
-                        <div
-                          className="h-full rounded-full bg-gradient-to-r from-[#e67e22] via-orange-500 to-amber-500 transition-[width] duration-500 ease-out"
-                          style={{ width: `${progress.progressPercent}%` }}
-                        />
-                      </div>
-                      {progress.shortageText && (
-                        <p className="text-[11px] font-semibold text-orange-600 dark:text-orange-400 tabular-nums">
-                          {progress.shortageText}
-                        </p>
-                      )}
-                    </div>
+                    <RedeemProgressMeter
+                      itemId={app.id}
+                      title={app.title}
+                      progress={progress}
+                    />
                   )}
 
                   <Button
                     type="button"
                     onClick={handlePrimaryAction}
-                    className={`w-full h-12 py-3 rounded-2xl text-sm sm:text-base font-black shadow-md transition-all gap-2 cursor-pointer ${
-                      isUnlocked || isFree
-                        ? 'bg-gradient-to-r from-emerald-600 via-emerald-500 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white'
+                    className={`w-full h-12 py-3 rounded-2xl text-sm sm:text-base font-black gap-2 ${
+                      isUnlocked
+                        ? REDEEM_OPEN_BTN_CLASS
+                        : isFree
+                        ? REDEEM_FREE_BTN_CLASS
                         : !currentUser || progress.canRedeem
-                        ? 'bg-gradient-to-r from-[#e67e22] via-orange-500 to-amber-500 hover:from-orange-600 hover:to-amber-600 text-white'
-                        : 'bg-orange-500/12 hover:bg-orange-500/20 text-orange-700 dark:text-orange-300 border border-orange-500/45'
+                        ? REDEEM_PRIMARY_BTN_CLASS
+                        : REDEEM_SHORTAGE_BTN_CLASS
                     }`}
                   >
                     {isUnlocked ? (
@@ -649,7 +637,7 @@ const MarketingAppDetailPage: React.FC = () => {
                       <Button
                         type="button"
                         onClick={() => navigate('/wallet')}
-                        className="h-10 rounded-xl bg-gradient-to-r from-orange-500 to-red-600 text-white text-xs font-bold"
+                        className={`h-10 rounded-xl text-xs font-bold ${REDEEM_PRIMARY_BTN_CLASS}`}
                       >
                         Fund Wallet
                       </Button>
@@ -882,7 +870,15 @@ const MarketingAppDetailPage: React.FC = () => {
               <Button
                 type="button"
                 onClick={handlePrimaryAction}
-                className="w-full md:w-auto h-12 px-7 rounded-2xl bg-gradient-to-r from-orange-500 to-amber-500 hover:from-orange-600 hover:to-amber-600 text-white font-black text-sm shadow-xl gap-2 cursor-pointer"
+                className={`w-full md:w-auto h-12 px-7 rounded-2xl font-black text-sm shadow-xl gap-2 ${
+                  isUnlocked
+                    ? REDEEM_OPEN_BTN_CLASS
+                    : isFree
+                    ? REDEEM_FREE_BTN_CLASS
+                    : !currentUser || progress.canRedeem
+                    ? REDEEM_PRIMARY_BTN_CLASS
+                    : REDEEM_SHORTAGE_BTN_CLASS
+                }`}
               >
                 <span>{primaryCtaText}</span>
                 <ArrowRight className="h-4 w-4" />
@@ -1026,13 +1022,13 @@ const MarketingAppDetailPage: React.FC = () => {
           </div>
 
           <DialogFooter className="gap-2 sm:gap-0">
-            <Button variant="outline" onClick={() => setIsConfirmOpen(false)} disabled={unlocking}>
+            <Button variant="outline" onClick={() => setIsConfirmOpen(false)} disabled={unlocking} className="min-h-[44px] sm:h-9 rounded-xl text-xs font-semibold">
               Cancel
             </Button>
             <Button
               onClick={handleConfirmUnlock}
               disabled={unlocking}
-              className="bg-gradient-to-r from-orange-500 to-red-600 text-white font-bold gap-1.5"
+              className={`min-h-[44px] sm:h-9 rounded-xl font-bold text-xs gap-1.5 shadow-md ${REDEEM_PRIMARY_BTN_CLASS}`}
             >
               {unlocking ? <Loader2 className="h-4 w-4 animate-spin" /> : <Unlock className="h-4 w-4" />}
               {unlocking ? 'Unlocking...' : 'Confirm & Unlock'}
@@ -1040,6 +1036,18 @@ const MarketingAppDetailPage: React.FC = () => {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {/* FULL-SCREEN CELEBRATORY UNLOCK MODAL */}
+      {unlockedOffer && (
+        <RedeemFallingAnimation
+          isOpen={isSuccessOpen}
+          onClose={() => setIsSuccessOpen(false)}
+          offer={unlockedOffer.offer}
+          appLink={unlockedOffer.appLink}
+          globalRewardLogo={globalRewardLogo}
+          userRemainingCredits={credits}
+        />
+      )}
 
       {/* FULLSCREEN PHOTO SLIDER */}
       {gallery.length > 0 && (

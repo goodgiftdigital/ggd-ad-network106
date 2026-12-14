@@ -132,7 +132,7 @@ const AdminMarketingApps = () => {
     }).select('id').single();
 
     if (error) {
-      toast.error('Failed to create marketing app: ' + error.message);
+      toast.error('Failed to create digital product: ' + error.message);
       return;
     }
 
@@ -144,7 +144,7 @@ const AdminMarketingApps = () => {
       await savePlacements(nextPlacements);
     }
 
-    toast.success('Marketing App added successfully!');
+    toast.success('Digital Product added successfully!');
     setNewApp({
       title: '',
       description: '',
@@ -194,7 +194,7 @@ const AdminMarketingApps = () => {
     }).eq('id', editingApp.id);
 
     if (error) {
-      toast.error('Failed to update marketing app: ' + error.message);
+      toast.error('Failed to update digital product: ' + error.message);
       setSavingEdit(false);
       return;
     }
@@ -215,7 +215,7 @@ const AdminMarketingApps = () => {
   };
 
   const deleteApp = async (id: string) => {
-    if (!confirm('Are you sure you want to delete this marketing app?')) return;
+    if (!confirm('Are you sure you want to delete this digital product?')) return;
     const { error } = await supabase.from('marketing_apps').delete().eq('id', id);
     if (error) {
       toast.error('Failed to delete: ' + error.message);
@@ -224,7 +224,7 @@ const AdminMarketingApps = () => {
     const updated = { ...placementsMap };
     delete updated[id];
     await savePlacements(updated);
-    toast.success('Marketing app deleted');
+    toast.success('Digital product deleted');
     fetchApps();
   };
 
@@ -240,7 +240,7 @@ const AdminMarketingApps = () => {
       <Card className="border shadow-md">
         <CardHeader className="pb-3">
           <CardTitle className="text-base font-black flex items-center justify-between">
-            <span>Add New Marketing App</span>
+            <span>Add New Digital Product</span>
             <Badge variant="outline" className="text-xs">Full Admin Control</Badge>
           </CardTitle>
           <p className="text-xs text-muted-foreground">
@@ -384,7 +384,7 @@ const AdminMarketingApps = () => {
           </div>
 
           <Button onClick={addApp} className="w-full bg-gradient-to-r from-orange-500 to-red-600 text-white font-bold h-11">
-            <Plus className="h-4 w-4 mr-1.5" /> Add Marketing App
+            <Plus className="h-4 w-4 mr-1.5" /> Add Digital Product
           </Button>
         </CardContent>
       </Card>
@@ -393,7 +393,7 @@ const AdminMarketingApps = () => {
       <div className="space-y-3">
         <div className="flex items-center justify-between">
           <h3 className="text-sm font-black text-foreground">
-            Manage Existing Marketing Apps ({apps.length})
+            Manage Existing Digital Products ({apps.length})
           </h3>
           <p className="text-xs text-muted-foreground">Click Edit to modify details and page placements</p>
         </div>
@@ -498,8 +498,8 @@ const AdminMarketingApps = () => {
 
         {apps.length === 0 && !loading && (
           <div className="text-center py-12 border-2 border-dashed rounded-2xl">
-            <p className="text-sm font-semibold text-muted-foreground">No marketing apps configured yet.</p>
-            <p className="text-xs text-muted-foreground mt-1">Use the form above to add your first marketing app.</p>
+            <p className="text-sm font-semibold text-muted-foreground">No digital products configured yet.</p>
+            <p className="text-xs text-muted-foreground mt-1">Use the form above to add your first digital product.</p>
           </div>
         )}
       </div>
@@ -509,7 +509,7 @@ const AdminMarketingApps = () => {
         <DialogContent className="max-w-xl max-h-[90vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle className="text-lg font-black flex items-center gap-2">
-              <Edit className="h-5 w-5 text-orange-500" /> Edit Marketing App
+              <Edit className="h-5 w-5 text-orange-500" /> Edit Digital Product
             </DialogTitle>
           </DialogHeader>
 

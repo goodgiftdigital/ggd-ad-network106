@@ -237,7 +237,7 @@ export const VIXORA_AGENT_TOOLS: VixoraToolDefinition[] = [
         `Target duration: ${args.duration || '30 seconds'}`,
         "Start with a strong but truthful hook, explain a clear benefit, and end with one direct call to action.",
         "Do not invent prices, guarantees, customer testimonials, or results. Return only the script."
-      ].join("\\n");
+      ].join("\n");
       try {
         const { data } = await callGgdAiGateway<{ text?: string }>({
           feature: 'vixora_chat',
@@ -248,7 +248,7 @@ export const VIXORA_AGENT_TOOLS: VixoraToolDefinition[] = [
         });
         const script = String(data.text || '').trim();
         if (!script) throw new Error('The AI gateway returned an empty ad script.');
-        const wordCount = script.split(/\\s+/).filter(Boolean).length;
+        const wordCount = script.split(/\s+/).filter(Boolean).length;
         return {
           success: true,
           executedActionName: 'generateViralScript',
@@ -292,7 +292,7 @@ export const VIXORA_AGENT_TOOLS: VixoraToolDefinition[] = [
           systemInstruction: 'You are a practical Nigerian digital marketing strategist. Return valid JSON only.',
           responseMimeType: 'application/json'
         });
-        const raw = String(data.text || '').trim().replace(/^\`\`\`json\\s*/i, '').replace(/\\s*\`\`\`$/, '');
+        const raw = String(data.text || '').trim().replace(/^\`\`\`json\s*/i, '').replace(/\s*\`\`\`$/, '');
         const parsed = JSON.parse(raw);
         const seoData = {
           tags: Array.isArray(parsed.tags) ? parsed.tags : [],

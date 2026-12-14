@@ -10,7 +10,6 @@ import LinkShortener from "@/components/LinkShortener";
 import NaijaScriptWriter from "@/components/NaijaScriptWriter";
 import { useFeatureToggles } from "@/hooks/useFeatureToggles";
 import { VIXORA_TOOLS_REGISTRY } from "@/vixora/services/vixoraToolsRegistry";
-import BrandJingleStudio from "@/components/BrandJingleStudio";
 
 interface MarketingAppsMarketplaceProps {
   pagePlacement?: 'marketplace' | 'landing' | 'dashboard' | 'directory';

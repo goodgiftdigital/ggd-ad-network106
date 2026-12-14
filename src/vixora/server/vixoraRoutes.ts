@@ -1292,35 +1292,14 @@ Return strictly valid JSON with keys: title, niche, platform, goal, faithAlignme
     const embedJsCode = `
 /**
  * Vixora AI Studio Remote Embed SDK
- * Enables 1-click zero-login embedded Video Creator and AI Assistant widgets on any website.
+ * Enables embedded Vixora AI Assistant chat on supported websites.
  */
 (function() {
   const SCRIPT_URL = document.currentScript ? document.currentScript.src : window.location.origin + '/embed.js';
   const BASE_URL = new URL(SCRIPT_URL).origin;
 
   function initVixoraEmbeds() {
-    // 1. Mount Video Creator Containers
-    const videoTargets = document.querySelectorAll('#vixora-video-creator, [data-vixora-creator], vixora-video-creator');
-    videoTargets.forEach(target => {
-      if (target.dataset.vixoraMounted) return;
-      target.dataset.vixoraMounted = 'true';
-
-      const apiKey = target.dataset.apiKey || target.getAttribute('api-key') || 'vx_live_vixora_prod_89f3a928b7e411d9c02';
-      const theme = target.dataset.theme || target.getAttribute('theme') || 'dark';
-      const height = target.dataset.height || target.getAttribute('height') || '740px';
-
-      const iframe = document.createElement('iframe');
-      iframe.src = BASE_URL + '/?embed=creator&apiKey=' + encodeURIComponent(apiKey) + '&theme=' + encodeURIComponent(theme);
-      iframe.style.width = '100%';
-      iframe.style.height = height;
-      iframe.style.border = 'none';
-      iframe.style.borderRadius = '24px';
-      iframe.style.boxShadow = '0 20px 40px -15px rgba(0,0,0,0.5)';
-      iframe.allow = 'camera; microphone; display-capture; clipboard-write;';
-      target.appendChild(iframe);
-    });
-
-    // 2. Mount AI Assistant / Chat Containers
+    // Mount AI Assistant / Chat Containers
     const chatTargets = document.querySelectorAll('#vixora-ai-assistant, [data-vixora-assistant], vixora-ai-assistant');
     chatTargets.forEach(target => {
       if (target.dataset.vixoraMounted) return;

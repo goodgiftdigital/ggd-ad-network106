@@ -1605,8 +1605,6 @@ FIREBASE MEDIA LIBRARY:
                         <p className="text-sm font-black text-cyan-400">{msg.firebaseAssetsResult.voiceovers.length}</p>
                       </div>
                     </div>
-
-}
                   </div>
                 )}
 

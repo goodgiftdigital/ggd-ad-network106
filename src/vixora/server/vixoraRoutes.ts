@@ -4,7 +4,6 @@ import fs from 'fs';
 import { GoogleGenAI, Modality } from '@google/genai';
 import { handleVixoraApiRequest } from '../../lib/vixoraServerHandler';
 import { 
-  enqueueVideoJob, 
   getJob, 
   getAllJobs, 
   registerServerAsset, 
@@ -13,7 +12,6 @@ import {
   upsertServerProject, 
   listServerProjects, 
   getServerProject, 
-  CreateVideoParams, 
   getGemini, 
   CURATED_STOCK_VIDEOS, 
   BGM_TRACKS 
@@ -48,7 +46,7 @@ export function registerVixoraRoutes(app: express.Express) {
         lastUsedAt: new Date().toISOString(),
         status: 'active',
         rateLimitPerMin: 120,
-        permissions: ['videos:create', 'scripts:generate', 'audio:tts', 'assets:search', 'remote:embed'],
+        permissions: ['scripts:generate', 'assets:search', 'remote:embed'],
         usageCount: 28,
       }
     ]
@@ -83,14 +81,12 @@ export function registerVixoraRoutes(app: express.Express) {
   app.get(['/api/health', '/api/public/v1/health'], (req, res) => {
     res.json({
       ok: true,
-      service: 'Vixora Studio Universal Video & AI Engine',
+      service: 'Vixora Business AI & Media Services',
       status: 'operational',
       version: '1.0.0',
       timestamp: new Date().toISOString(),
       capabilities: [
-        'videos_creation',
         'script_generation',
-        'voiceover_tts',
         'sfx_library',
         'music_library',
         'stock_media_search',
@@ -104,7 +100,6 @@ export function registerVixoraRoutes(app: express.Express) {
     res.json({
       ok: true,
       endpoints: {
-        create_video: '/api/public/v1/videos/create',
         video_status: '/api/public/v1/videos/status',
         videos_list: '/api/public/v1/videos/list',
         generate_script: '/api/public/v1/scripts/generate',
@@ -134,65 +129,6 @@ export function registerVixoraRoutes(app: express.Express) {
    * Accepts: { project_id, script, topic, voice, aspect_ratio, duration, resolution, format }
    * Returns: { ok: true, job_id, status: "queued", message, estimated_seconds }
    */
-  const handleVideoCreate = async (req: express.Request, res: express.Response) => {
-    try {
-      const { 
-        project_id, 
-        script, 
-        topic, 
-        voice, 
-        aspect_ratio, 
-        duration, 
-        resolution, 
-        format 
-      } = req.body || {};
-
-      if (!script && !topic) {
-        return res.status(400).json({
-          ok: false,
-          error: 'Validation failed: Either "script" or "topic" must be provided in request body.',
-        });
-      }
-
-      const params: CreateVideoParams = {
-        project_id: project_id || `proj_${Date.now()}`,
-        script: typeof script === 'string' ? script.trim() : undefined,
-        topic: typeof topic === 'string' ? topic.trim() : undefined,
-        voice: voice || 'Aoede',
-        aspect_ratio: aspect_ratio === 'horizontal' ? 'horizontal' : aspect_ratio === 'square' ? 'square' : 'vertical',
-        duration: duration || '30s',
-        resolution: resolution || '1080p',
-        format: format || 'mp4',
-      };
-
-      const job = enqueueVideoJob(params);
-
-      return res.status(202).json({
-        ok: true,
-        job_id: job.job_id,
-        project_id: job.project_id,
-        status: job.status,
-        progress: job.progress,
-        current_step: job.current_step,
-        created_at: job.created_at,
-        links: {
-          status: `/api/public/v1/videos/status?job_id=${job.job_id}`,
-        },
-        message: 'Server-side video creation job initiated successfully.',
-      });
-    } catch (err: any) {
-      console.error('[API /videos/create Error]:', err);
-      return res.status(500).json({
-        ok: false,
-        error: err?.message || 'Failed to initialize server-side video creation job',
-      });
-    }
-  };
-
-  app.post('/api/public/v1/videos/create', handleVideoCreate);
-  app.post('/api/videos/create', handleVideoCreate);
-  app.post('/videos/create', handleVideoCreate);
-
   /**
    * GET /api/public/v1/videos/status & GET /api/videos/status
    * Query param: ?job_id=...

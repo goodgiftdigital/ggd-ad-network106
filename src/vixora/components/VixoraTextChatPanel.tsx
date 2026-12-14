@@ -780,7 +780,7 @@ FIREBASE MEDIA LIBRARY:
       // Platform fallback replies
       else if (!responseText) {
         if (lower.includes('key') || lower.includes('setting') || lower.includes('developer') || lower.includes('fish.audio') || lower.includes('fish audio')) {
-          actionBadgeText = '⚡ Server-Side AI Active';
+          actionBadgeText = '⚡ GGD AI Gateway Active';
           responseText = `Vixora chat runs through the central GGD AI Gateway using the ${getVixoraModelOption(selectedModel).label} model. You can switch between supported Gemini and Gemma models from the chat header.`;
         } else if (missingKeyError) {
           actionBadgeText = '⚠️ GGD AI Gateway Unavailable';

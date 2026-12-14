@@ -486,7 +486,7 @@ FIREBASE MEDIA LIBRARY:
             for (const fc of data.functionCalls) {
               const tool = VIXORA_AGENT_TOOLS.find(t => t.name === fc.name);
               if (tool) {
-                const toolResult = await tool.execute(fc.args, appContext);
+                const toolResult = await tool.execute(fc.args, { ...appContext, aiModel: selectedModel });
                 actionBadgeText = `⚡ ${toolResult.message}`;
                 if (toolResult.data?.imageUrl) {
                   generatedImageUrl = toolResult.data.imageUrl;

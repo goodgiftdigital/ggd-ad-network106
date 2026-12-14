@@ -282,7 +282,7 @@ export const VIXORA_AGENT_TOOLS: VixoraToolDefinition[] = [
         `Requested assets: ${args.toolType || 'all'}`,
         "Return valid JSON only with keys tags (array of short search tags), hooks (array of 5 truthful opening hooks), and thumbnails (array of 3 visual content concepts).",
         "Do not invent performance statistics or promise virality."
-      ].join("\\n");
+      ].join("\n");
       try {
         const { data } = await callGgdAiGateway<{ text?: string }>({
           feature: 'vixora_chat',

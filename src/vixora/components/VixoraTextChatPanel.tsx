@@ -449,7 +449,7 @@ FIREBASE MEDIA LIBRARY:
         'manageGgdAdsAndCampaigns',
         'generateBannerAdvert',
         'generateFlyerImage',
-        'generateScriptInChat',
+        'generateViralScript',
         'generateSeoTagsAndHooks',
         'findOrCreateBackgroundMusic',
         'manageFirebaseAiStorage',

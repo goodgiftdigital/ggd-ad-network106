@@ -51,7 +51,7 @@ const TopNavMenu = ({ activeTab, onTabChange, isBusiness: _isBusiness, isSyndica
     ...(isEnabled('link_shortener') && isEnabled('nav_smart_links') ? [{ id: 'smart-links', icon: Link2, label: 'Smart Links', matches: ['smart-links'] }] : []),
     ...(isEnabled('brand_jingle_studio') && isEnabled('nav_jingle_studio') ? [{ id: 'jingle-studio', icon: Music, label: 'Jingle Studio', matches: ['jingle-studio', 'brand-jingle'] }] : []),
     ...(isEnabled('business_directory') && isEnabled('nav_directory') ? [{ id: 'directory', icon: Building2, label: 'Directory', matches: ['directory'] }] : []),
-    ...(isEnabled('marketing_apps_marketplace') && isEnabled('nav_marketplace') ? [{ id: 'marketplace', icon: Store, label: 'Marketing Apps', matches: ['marketplace'] }] : []),
+    ...(isEnabled('marketing_apps_marketplace') && isEnabled('nav_marketplace') ? [{ id: 'marketplace', icon: Store, label: 'Digital Products', matches: ['marketplace'] }] : []),
     ...(isEnabled('setup_wizard') && isEnabled('nav_wizard') ? [{ id: 'wizard', icon: CreditCard, label: 'Setup Wizard', matches: ['wizard'] }] : []),
     ...(isEnabled('premium_vip_upgrade') && isEnabled('nav_premium') ? [{ id: 'premium', icon: Crown, label: 'VIP Premium', matches: ['premium', 'upgrade'] }] : []),
     ...((isPremium || isAdmin) && isEnabled('api_keys') && isEnabled('nav_api_keys') ? [{ id: 'api-keys', icon: Key, label: 'API Keys', matches: ['api-keys'] }] : []),

@@ -4,7 +4,6 @@ import { uploadAgentDataUrl } from "@/services/vixoraBusinessAgentService";
 import { generateBannerIdempotencyKey } from "@/lib/bannerAds";
 import { supabase } from "@/integrations/supabase/client";
 import { getSupabaseAuthHeaders } from "@/lib/supabaseAuthHeaders";
-import { NigerianDialectId } from "@/lib/nigerianBeatSynth";
 import {
   fetchFirebaseAiStudioAssets,
   fetchFirebaseBackgroundMusic,
@@ -218,12 +217,12 @@ const createPromotionalFlyerCanvas = (headline: string, subheadline?: string, th
 export const VIXORA_AGENT_TOOLS: VixoraToolDefinition[] = [
   {
     name: 'generateViralScript',
-    description: 'Generates an engaging, high-retention video script with a 3-second hook, structured body cues, and viral CTA directly in the chat.',
+    description: 'Writes persuasive ad and promotional scripts with a strong opening hook, clear talking points, and a call to action.',
     parameters: {
       type: Type.OBJECT,
       properties: {
-        topic: { type: Type.STRING, description: 'Topic or concept for the script.' },
-        platform: { type: Type.STRING, enum: ['youtube', 'tiktok', 'reels', 'general'], description: 'Target social video platform.' },
+        topic: { type: Type.STRING, description: 'Product, service, offer, or campaign topic for the ad script.' },
+        platform: { type: Type.STRING, enum: ['youtube', 'tiktok', 'reels', 'general'], description: 'Target publishing channel.' },
         duration: { type: Type.STRING, description: 'Target duration e.g. 30s, 60s.' }
       },
       required: ['topic']
@@ -249,7 +248,7 @@ export const VIXORA_AGENT_TOOLS: VixoraToolDefinition[] = [
             wordCount
           }
         },
-        message: `Generated viral video script for "${args.topic}" (~${wordCount} words).`
+        message: `Generated an ad script for "${args.topic}" (~${wordCount} words).`
       };
     }
   },
@@ -307,7 +306,7 @@ export const VIXORA_AGENT_TOOLS: VixoraToolDefinition[] = [
       properties: {
         tab: { 
           type: Type.STRING, 
-          description: 'The target tab name to open e.g. "studio", "autopilot", "videos", "scripts", "voiceover", "coach", "tools", "developer", "contact", "bgmusic".' 
+          description: 'The available screen name to open, such as studio, scripts, coach, tools, developer, or contact.' 
         }
       },
       required: ['tab']

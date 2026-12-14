@@ -254,12 +254,12 @@ export const VIXORA_AGENT_TOOLS: VixoraToolDefinition[] = [
   },
   {
     name: 'generateSeoTagsAndHooks',
-    description: 'Generates high-ranking YouTube and TikTok SEO tags, 5 viral 3-second retention hooks, and high-CTR thumbnail visual concepts directly in the chat.',
+    description: 'Generates useful SEO tags, strong opening hooks, and visual content concepts for a business or campaign.',
     parameters: {
       type: Type.OBJECT,
       properties: {
-        topic: { type: Type.STRING, description: 'Topic or keyword for the video.' },
-        toolType: { type: Type.STRING, enum: ['tags', 'hooks', 'thumbnails', 'all'], description: 'Which viral assets to produce.' }
+        topic: { type: Type.STRING, description: 'Topic, product, service, or keyword for the content.' },
+        toolType: { type: Type.STRING, enum: ['tags', 'hooks', 'thumbnails', 'all'], description: 'Which content assets to produce.' }
       },
       required: ['topic']
     },
@@ -294,7 +294,7 @@ export const VIXORA_AGENT_TOOLS: VixoraToolDefinition[] = [
             thumbnails: seoData.thumbnails
           }
         },
-        message: `Generated viral SEO tags, hooks, and thumbnail concepts for "${args.topic}".`
+        message: `Generated SEO tags, opening hooks, and visual content ideas for "${args.topic}".`
       };
     }
   },
@@ -708,7 +708,7 @@ export const VIXORA_AGENT_TOOLS: VixoraToolDefinition[] = [
     }
   },
   {
-    name: 'findOrCreateBackgroundMusic',
+    name: 'browseBackgroundMusic',
     description: 'Browses existing background music tracks and curated presets in the Vixora media library.',
     parameters: {
       type: Type.OBJECT,
@@ -730,7 +730,7 @@ export const VIXORA_AGENT_TOOLS: VixoraToolDefinition[] = [
       }
       return {
         success: true,
-        executedActionName: 'findOrCreateBackgroundMusic',
+        executedActionName: 'browseBackgroundMusic',
         data: { musicResult: { action: 'list', tracks: tracks.slice(0, 6), activeTrack: tracks[0] } },
         message: `Loaded ${tracks.length} existing background music tracks from the Vixora Library.`
       };

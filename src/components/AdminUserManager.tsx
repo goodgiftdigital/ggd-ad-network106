@@ -10,10 +10,19 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import {
   Search, Plus, Crown, Ban, CheckCircle, Minus, Shield, Briefcase,
   Users, Sparkles, Calendar, Wallet, Mail, Hash, Filter,
   ExternalLink, MapPin, Award, MessageCircle, ChevronRight, Loader2,
-  Banknote, ArrowUpRight, ArrowDownRight, History, RefreshCw, MessageSquare
+  Banknote, ArrowUpRight, ArrowDownRight, History, RefreshCw, MessageSquare,
+  Store, MoreVertical, Settings2
 } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
@@ -21,6 +30,7 @@ import { callRpc } from "@/lib/supabaseRpc";
 import { adminDirectVerifyUser } from "@/services/businessVerificationEngine";
 import { notifyWalletCreditPush, triggerRealtimePush } from "@/services/pushNotificationService";
 import CopyAccountNumberButton from "@/components/admin/CopyAccountNumberButton";
+import { AdminUserStorefrontModal } from "@/components/admin/AdminUserStorefrontModal";
 
 const roleStyles: Record<string, string> = {
   admin: 'bg-red-100 text-red-700 border-red-200',
@@ -50,6 +60,7 @@ const AdminUserManager = () => {
   const [adCounts, setAdCounts] = useState<Record<string, number>>({});
   const [taskCounts, setTaskCounts] = useState<Record<string, number>>({});
   const [selectedUser, setSelectedUser] = useState<any>(null);
+  const [storefrontManagerUser, setStorefrontManagerUser] = useState<any>(null);
   const [editForm, setEditForm] = useState<any>({});
   const [searchParams] = useSearchParams();
 
@@ -68,14 +79,19 @@ const AdminUserManager = () => {
     return () => window.removeEventListener('ggd_verification_updated', handleVerifUpdated);
   }, []);
 
-  // Automatically select target user if userId query param is provided (e.g. from front-end verification bar)
+  // Automatically select target user if userId query param is provided (e.g. from storefront nav menu)
   useEffect(() => {
     const targetUserId = searchParams.get('userId');
+    const openStorefront = searchParams.get('openStorefront') === '1';
     if (targetUserId && users.length > 0) {
       const match = users.find(u => u.user_id === targetUserId || u.id === targetUserId);
       if (match) {
-        setSelectedUser(match);
-        setEditForm({ display_name: match.display_name, business_name: match.business_name });
+        if (openStorefront) {
+          setStorefrontManagerUser(match);
+        } else {
+          setSelectedUser(match);
+          setEditForm({ display_name: match.display_name, business_name: match.business_name });
+        }
       }
     }
   }, [searchParams, users]);
@@ -114,7 +130,7 @@ const AdminUserManager = () => {
       supabase.from('profiles').select('*').order('created_at', { ascending: false }),
       supabase.from('user_roles').select('*'),
       supabase.from('task_wallets').select('*'),
-      (supabase.from('business_profiles') as any).select('user_id, id, business_name, paystack_enabled, paystack_public_key, phone_number, whatsapp_link'),
+      (supabase.from('business_profiles') as any).select('user_id, id, business_name, paystack_enabled, paystack_public_key, phone_number, whatsapp_link, website_link, address, description, logo_url, is_verified, is_directory_listed'),
       supabase.from('syndicate_profiles').select('user_id, state, tasks_completed, ranking_score, verified_platforms, account_name, account_number, bank_name'),
       supabase.from('short_links').select('user_id'),
       supabase.from('ads').select('user_id'),
@@ -535,6 +551,66 @@ const AdminUserManager = () => {
                   >
                     <MessageSquare className="h-3.5 w-3.5" />
                   </Button>
+                  <div onClick={(e) => e.stopPropagation()}>
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild>
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          className="h-7 w-7 p-0 text-muted-foreground hover:text-foreground rounded-lg shrink-0"
+                          aria-label={`User actions for ${user.display_name || user.email || 'user'}`}
+                          title="User menu"
+                        >
+                          <MoreVertical className="h-3.5 w-3.5" />
+                        </Button>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="end" className="w-52">
+                        <DropdownMenuLabel className="text-[11px] font-semibold text-muted-foreground truncate">
+                          {user.business_name || user.display_name || user.email}
+                        </DropdownMenuLabel>
+                        <DropdownMenuSeparator />
+                        <DropdownMenuItem
+                          onClick={() => {
+                            setSelectedUser(null);
+                            setStorefrontManagerUser(user);
+                          }}
+                          className="text-xs font-semibold gap-2 cursor-pointer"
+                        >
+                          <Store className="h-3.5 w-3.5 text-orange-600" />
+                          Manage Storefront
+                        </DropdownMenuItem>
+                        <DropdownMenuItem
+                          onClick={() => {
+                            setSelectedUser(user);
+                            setEditForm({ display_name: user.display_name, business_name: user.business_name });
+                          }}
+                          className="text-xs gap-2 cursor-pointer"
+                        >
+                          <Users className="h-3.5 w-3.5 text-blue-600" />
+                          User Details &amp; Wallets
+                        </DropdownMenuItem>
+                        <DropdownMenuItem
+                          onClick={() =>
+                            window.open(
+                              user.business_slug ? `/b/${user.business_slug}` : `/user/${user.user_id}`,
+                              '_blank'
+                            )
+                          }
+                          className="text-xs gap-2 cursor-pointer"
+                        >
+                          <ExternalLink className="h-3.5 w-3.5 text-slate-600" />
+                          View Public Storefront
+                        </DropdownMenuItem>
+                        <DropdownMenuItem
+                          onClick={() => window.open(`/admin?section=chat&userId=${user.user_id}`, '_blank')}
+                          className="text-xs gap-2 cursor-pointer"
+                        >
+                          <MessageSquare className="h-3.5 w-3.5 text-indigo-600" />
+                          Direct Chat
+                        </DropdownMenuItem>
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  </div>
                   <ChevronRight className="h-4 w-4 text-muted-foreground inline" />
                 </div>
               </CardContent>
@@ -584,12 +660,29 @@ const AdminUserManager = () => {
 
               <div className="p-4">
                 <Tabs defaultValue="overview">
-                  <TabsList className="grid grid-cols-4 w-full text-[11px]">
-                    <TabsTrigger value="overview">Overview</TabsTrigger>
-                    <TabsTrigger value="roles">Roles</TabsTrigger>
-                    <TabsTrigger value="wallet">Funding</TabsTrigger>
-                    <TabsTrigger value="links">Links</TabsTrigger>
-                  </TabsList>
+                  <div className="flex items-center gap-1.5">
+                    <TabsList className="grid grid-cols-4 flex-1 text-[11px]">
+                      <TabsTrigger value="overview">Overview</TabsTrigger>
+                      <TabsTrigger value="roles">Roles</TabsTrigger>
+                      <TabsTrigger value="wallet">Funding</TabsTrigger>
+                      <TabsTrigger value="links">Links</TabsTrigger>
+                    </TabsList>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={() => {
+                        const target = selectedUser;
+                        setSelectedUser(null);
+                        setStorefrontManagerUser(target);
+                      }}
+                      className="h-9 px-2.5 text-[11px] font-bold border-orange-300 text-orange-700 hover:bg-orange-50 hover:text-orange-800 rounded-md gap-1 whitespace-nowrap shrink-0"
+                      title="Open Storefront Manager Window"
+                    >
+                      <Store className="h-3.5 w-3.5" />
+                      <span className="hidden sm:inline">Storefront</span>
+                    </Button>
+                  </div>
 
                   <TabsContent value="overview" className="space-y-3 pt-3">
                     <div>
@@ -637,23 +730,43 @@ const AdminUserManager = () => {
                       </div>
                     )}
 
-                    {selectedUser.roles.includes('business') && bp && (
+                    {(selectedUser.roles.includes('business') || bp) && (
                       <div className="border-t pt-3 space-y-2">
-                        <p className="text-xs font-semibold flex items-center gap-1"><Briefcase className="h-3 w-3 text-blue-500" />Business profile</p>
-                        <div className="space-y-1 text-[11px]">
-                          {bp.business_name && <div className="bg-blue-50 rounded p-2">{bp.business_name}</div>}
-                          {bp.phone_number && <div className="bg-blue-50 rounded p-2">📞 {bp.phone_number}</div>}
-                          {bp.whatsapp_link && (
-                            <a href={bp.whatsapp_link} target="_blank" rel="noopener noreferrer"
-                              className="bg-green-50 rounded p-2 flex items-center gap-1 text-green-700">
-                              <MessageCircle className="h-3 w-3" />WhatsApp <ExternalLink className="h-3 w-3 ml-auto" />
-                            </a>
-                          )}
+                        <div className="flex items-center justify-between gap-2">
+                          <p className="text-xs font-semibold flex items-center gap-1"><Briefcase className="h-3 w-3 text-blue-500" />Business profile</p>
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            onClick={() => {
+                              const target = selectedUser;
+                              setSelectedUser(null);
+                              setStorefrontManagerUser(target);
+                            }}
+                            className="h-7 px-2.5 text-[11px] font-bold text-orange-700 border-orange-300 hover:bg-orange-50 gap-1 rounded-lg"
+                          >
+                            <Settings2 className="h-3 w-3" />
+                            Manage Storefront
+                          </Button>
                         </div>
-                        <div className="flex items-center justify-between bg-muted rounded-lg p-2">
-                          <span className="text-xs">Paystack payments</span>
-                          <Switch checked={bp.paystack_enabled || false} onCheckedChange={() => togglePaystack(selectedUser.user_id)} />
-                        </div>
+                        {bp && (
+                          <>
+                            <div className="space-y-1 text-[11px]">
+                              {bp.business_name && <div className="bg-blue-50 rounded p-2">{bp.business_name}</div>}
+                              {bp.phone_number && <div className="bg-blue-50 rounded p-2">📞 {bp.phone_number}</div>}
+                              {bp.whatsapp_link && (
+                                <a href={bp.whatsapp_link} target="_blank" rel="noopener noreferrer"
+                                  className="bg-green-50 rounded p-2 flex items-center gap-1 text-green-700">
+                                  <MessageCircle className="h-3 w-3" />WhatsApp <ExternalLink className="h-3 w-3 ml-auto" />
+                                </a>
+                              )}
+                            </div>
+                            <div className="flex items-center justify-between bg-muted rounded-lg p-2">
+                              <span className="text-xs">Paystack payments</span>
+                              <Switch checked={bp.paystack_enabled || false} onCheckedChange={() => togglePaystack(selectedUser.user_id)} />
+                            </div>
+                          </>
+                        )}
                       </div>
                     )}
 
@@ -695,18 +808,40 @@ const AdminUserManager = () => {
                         {selectedUser.is_verified ? 'Revoke Verified Badge' : 'Directly Verify User (Grant Badge)'}
                       </Button>
 
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        onClick={() => {
-                          window.open(`/user/${selectedUser.user_id}`, '_blank');
-                        }}
-                        className="w-full text-xs font-semibold text-indigo-700 dark:text-indigo-300 border-indigo-200 dark:border-indigo-800 bg-indigo-50/60 dark:bg-indigo-950/40 hover:bg-indigo-100 dark:hover:bg-indigo-900/50 gap-1.5"
-                        title="Open this profile directly on the front-end with the Admin Verification Bar active"
-                      >
-                        <ExternalLink className="h-3.5 w-3.5" />
-                        Open Front-End Profile & Verification Bar
-                      </Button>
+                      <div className="grid grid-cols-2 gap-2">
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => {
+                            const target = selectedUser;
+                            setSelectedUser(null);
+                            setStorefrontManagerUser(target);
+                          }}
+                          className="w-full text-xs font-semibold text-orange-700 dark:text-orange-300 border-orange-200 dark:border-orange-800 bg-orange-50/60 dark:bg-orange-950/40 hover:bg-orange-100 dark:hover:bg-orange-900/50 gap-1.5"
+                          title="Open storefront management window on User Management"
+                        >
+                          <Store className="h-3.5 w-3.5" />
+                          Manage Storefront
+                        </Button>
+
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => {
+                            window.open(
+                              selectedUser.business_slug
+                                ? `/b/${selectedUser.business_slug}`
+                                : `/user/${selectedUser.user_id}`,
+                              '_blank'
+                            );
+                          }}
+                          className="w-full text-xs font-semibold text-indigo-700 dark:text-indigo-300 border-indigo-200 dark:border-indigo-800 bg-indigo-50/60 dark:bg-indigo-950/40 hover:bg-indigo-100 dark:hover:bg-indigo-900/50 gap-1.5"
+                          title="Inspect clean public business storefront"
+                        >
+                          <ExternalLink className="h-3.5 w-3.5" />
+                          View Public Site
+                        </Button>
+                      </div>
 
                       <Button
                         size="sm"
@@ -997,9 +1132,34 @@ const AdminUserManager = () => {
 
                   <TabsContent value="links" className="pt-3 space-y-2">
                     <p className="text-[11px] text-muted-foreground">Quick shortcuts to this user's content.</p>
-                    {selectedUser.roles.includes('business') && bp && (
-                      <a href={`/business/${bp.id}`} target="_blank" rel="noopener noreferrer"
-                        className="flex items-center justify-between bg-blue-50 hover:bg-blue-100 rounded-lg p-3 transition">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const target = selectedUser;
+                        setSelectedUser(null);
+                        setStorefrontManagerUser(target);
+                      }}
+                      className="w-full flex items-center justify-between bg-orange-50 hover:bg-orange-100 border border-orange-200 rounded-lg p-3 transition text-left cursor-pointer"
+                    >
+                      <span className="text-xs font-semibold text-orange-800">
+                        <Store className="h-3.5 w-3.5 inline mr-1.5" />
+                        Manage storefront &amp; business details
+                      </span>
+                      <Settings2 className="h-3.5 w-3.5 text-orange-700" />
+                    </button>
+                    {(selectedUser.roles.includes('business') || bp) && (
+                      <a
+                        href={
+                          selectedUser.business_slug
+                            ? `/b/${selectedUser.business_slug}`
+                            : bp
+                            ? `/business/${bp.id}`
+                            : `/user/${selectedUser.user_id}`
+                        }
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="flex items-center justify-between bg-blue-50 hover:bg-blue-100 rounded-lg p-3 transition"
+                      >
                         <span className="text-xs font-medium text-blue-700"><Briefcase className="h-3 w-3 inline mr-1" />View business storefront</span>
                         <ExternalLink className="h-3 w-3 text-blue-600" />
                       </a>
@@ -1030,6 +1190,21 @@ const AdminUserManager = () => {
           )}
         </SheetContent>
       </Sheet>
+
+      {storefrontManagerUser?.user_id && (
+        <AdminUserStorefrontModal
+          open={!!storefrontManagerUser}
+          onOpenChange={(isOpen) => {
+            if (!isOpen) setStorefrontManagerUser(null);
+          }}
+          userId={storefrontManagerUser.user_id}
+          initialProfile={storefrontManagerUser}
+          initialBusinessProfile={businessProfiles[storefrontManagerUser.user_id] || null}
+          onUpdated={() => {
+            loadAll();
+          }}
+        />
+      )}
     </div>
   );
 };

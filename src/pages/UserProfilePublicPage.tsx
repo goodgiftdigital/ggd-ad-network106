@@ -8,14 +8,14 @@ import {
   ArrowLeft, MapPin, Award, CheckCircle, Loader2, Briefcase, Users, Phone, Globe,
   MessageCircle, Star, Sparkles, Store, Facebook, Instagram, Send, ExternalLink, Crown, Eye,
   ShoppingBag, Share2, Mail, Play, Menu, X, Home, Info, ShieldCheck, ChevronRight,
-  Clock, PackageCheck, Palette, Megaphone, ShieldAlert
+  Clock, PackageCheck, Megaphone, ShieldAlert, Settings2
 } from 'lucide-react';
 import { supabase } from '@/integrations/supabase/client';
 import { getCurrentUser } from '@/services/authService';
 import ggdLogo from '@/assets/ggd-logo.png';
 import AdDisplayPreview from '@/components/AdDisplayPreview';
 import { toast } from '@/hooks/use-toast';
-import { WEBSITE_TEMPLATES, getWebsiteTemplate, DEFAULT_TEMPLATE_ID } from '@/utils/websiteTemplates';
+import { getWebsiteTemplate, DEFAULT_TEMPLATE_ID } from '@/utils/websiteTemplates';
 import { getEffectiveBusinessDescription } from '@/utils/industryData';
 import { CallButton } from '@/components/call/CallButton';
 import MetaTags from '@/components/MetaTags';
@@ -23,7 +23,7 @@ import { BusinessVerificationBadge } from '@/components/business/BusinessVerific
 import { getUserVerificationRecord, subscribeToUserVerification } from '@/services/businessVerificationEngine';
 import { VerificationSubmissionRecord } from '@/types/verification';
 import { BusinessReviewsSection } from '@/components/business/BusinessReviewsSection';
-import { AdminDirectVerificationBar } from '@/components/business/AdminDirectVerificationBar';
+import { AdminUserStorefrontModal } from '@/components/admin/AdminUserStorefrontModal';
 import { FavoriteButton } from '@/components/favorites/FavoriteButton';
 import { WhatsAppCheckoutModal } from '@/components/orders/WhatsAppCheckoutModal';
 import { normalizePhone, buildWhatsAppLink, buildWhatsAppOrderLink } from '@/lib/whatsapp';
@@ -57,8 +57,7 @@ const UserProfilePublicPage: React.FC = () => {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [activeSection, setActiveSection] = useState<'overview' | 'catalog' | 'about' | 'contact' | 'socials' | 'trust' | 'reviews'>('overview');
   const [templateKey, setTemplateKey] = useState<string>(DEFAULT_TEMPLATE_ID);
-  const [showAdminTemplatePicker, setShowAdminTemplatePicker] = useState(false);
-  const [savingTemplate, setSavingTemplate] = useState(false);
+  const [storefrontManagerOpen, setStorefrontManagerOpen] = useState(false);
   const [checkoutProduct, setCheckoutProduct] = useState<any | null>(null);
 
   const activeTemplate = getWebsiteTemplate(templateKey);
@@ -97,30 +96,16 @@ const UserProfilePublicPage: React.FC = () => {
     navigate(url);
   };
 
-  const handleAdminSaveTemplate = async (newKey: string, setAsDefault = false) => {
-    if (!isAdmin) return;
-    setSavingTemplate(true);
-    try {
-      if (setAsDefault) {
-        await supabase.from('app_settings').upsert({
-          key: 'default_business_website_template',
-          value: newKey
-        }, { onConflict: 'key' });
-        toast({ title: 'Success', description: `Saved ${WEBSITE_TEMPLATES[newKey]?.name} as Network Default Template!` });
-      } else if (profile?.user_id) {
-        await supabase.from('app_settings').upsert({
-          key: `biz_template_${profile.user_id}`,
-          value: newKey
-        }, { onConflict: 'key' });
-        toast({ title: 'Success', description: `Applied ${WEBSITE_TEMPLATES[newKey]?.name} to this business website!` });
+  useEffect(() => {
+    const handleTemplateUpdated = (e: Event) => {
+      const detail = (e as CustomEvent<{ userId?: string; templateKey?: string }>).detail;
+      if (detail?.templateKey && (!detail.userId || detail.userId === profile?.user_id)) {
+        setTemplateKey(detail.templateKey);
       }
-      setTemplateKey(newKey);
-    } catch (err: any) {
-      toast({ title: 'Error', description: err.message || 'Could not save template' });
-    } finally {
-      setSavingTemplate(false);
-    }
-  };
+    };
+    window.addEventListener('ggd_storefront_template_updated', handleTemplateUpdated);
+    return () => window.removeEventListener('ggd_storefront_template_updated', handleTemplateUpdated);
+  }, [profile?.user_id]);
 
   useEffect(() => {
     (async () => {
@@ -439,66 +424,7 @@ const UserProfilePublicPage: React.FC = () => {
         }}
       />
       
-      {/* Admin Template Bar & Direct Verification Control */}
-      {isAdmin && (
-        <div className="sticky top-0 z-50">
-          <div className="bg-slate-900 text-white border-b border-slate-800 px-4 py-2.5 shadow-md flex flex-wrap items-center justify-between gap-2.5">
-            <div className="flex items-center gap-2">
-              <div className="p-1.5 rounded-lg bg-orange-500/20 text-orange-400">
-                <Palette className="h-4 w-4" />
-              </div>
-              <span className="font-bold text-xs text-slate-200">Admin Website Template:</span>
-              <span className="bg-white/10 px-2.5 py-0.5 rounded-full text-xs font-semibold text-orange-300 flex items-center gap-1.5 border border-white/10">
-                <span className="h-2 w-2 rounded-full" style={{ backgroundColor: activeTemplate.swatchPrimary }} />
-                {activeTemplate.name}
-              </span>
-            </div>
-
-            <div className="flex items-center gap-2 flex-wrap">
-              {Object.values(WEBSITE_TEMPLATES).map((t) => (
-                <button
-                  key={t.id}
-                  type="button"
-                  onClick={() => handleAdminSaveTemplate(t.id, false)}
-                  disabled={savingTemplate}
-                  className={`px-3 py-1 rounded-xl text-xs font-bold transition-all flex items-center gap-1.5 border ${
-                    templateKey === t.id
-                      ? 'bg-orange-500 text-white border-orange-400 shadow-sm'
-                      : 'bg-white/5 text-slate-300 border-white/10 hover:bg-white/15'
-                  }`}
-                  title={t.subtitle}
-                >
-                  <span className="h-2 w-2 rounded-full shrink-0" style={{ backgroundColor: t.swatchPrimary }} />
-                  <span>{t.name.replace(' (Default)', '')}</span>
-                </button>
-              ))}
-
-              <Button
-                size="sm"
-                disabled={savingTemplate}
-                onClick={() => handleAdminSaveTemplate(templateKey, true)}
-                className="h-8 px-3 text-xs font-black bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 text-slate-950 rounded-xl shadow"
-                title="Save this template as default for all new/unconfigured business websites"
-              >
-                Set as Platform Default
-              </Button>
-            </div>
-          </div>
-
-          <AdminDirectVerificationBar
-            userId={profile.user_id}
-            businessProfileId={business?.id}
-            profileName={name}
-            isVerified={isVerified}
-            verificationRecord={verificationRecord}
-            currentUser={currentUser}
-            onStatusChanged={() => {
-              setProfile((prev: any) => prev ? { ...prev, is_verified: !isVerified, verification_status: !isVerified ? 'VERIFIED' : 'UNVERIFIED' } : prev);
-              if (business) setBusiness((prev: any) => prev ? { ...prev, is_verified: !isVerified } : prev);
-            }}
-          />
-        </div>
-      )}
+      {/* Clean unobstructed viewport: Admin controls live inside the user nav menu */}
 
       {/* Top Mobile Bar */}
       <header className="lg:hidden sticky top-0 z-40 bg-white/95 backdrop-blur-md border-b border-slate-200/80 px-4 py-2.5 flex items-center justify-between shadow-[0_6px_18px_-12px_rgba(15,23,42,0.12)]">
@@ -695,6 +621,27 @@ const UserProfilePublicPage: React.FC = () => {
                 </button>
               );
             })}
+            {isAdmin && (
+              <div className="pt-3 mt-3 border-t border-slate-100 space-y-1.5">
+                <p className="px-3 text-[10px] font-bold text-slate-400 uppercase tracking-widest">
+                  Admin Controls
+                </p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSidebarOpen(false);
+                    setStorefrontManagerOpen(true);
+                  }}
+                  className="w-full flex items-center justify-between px-3.5 py-3 rounded-xl text-xs font-bold bg-slate-900 hover:bg-slate-800 text-white transition-all cursor-pointer shadow-xs"
+                >
+                  <div className="flex items-center gap-3">
+                    <Settings2 className="h-4 w-4 text-orange-400 shrink-0" />
+                    <span>Manage Storefront</span>
+                  </div>
+                  <ChevronRight className="h-3.5 w-3.5 text-slate-400 shrink-0" />
+                </button>
+              </div>
+            )}
           </nav>
 
           {/* Direct Action Deck in Sidebar */}
@@ -1622,6 +1569,26 @@ const UserProfilePublicPage: React.FC = () => {
             if (checkoutProduct) {
               handleChatDirect(checkoutProduct);
             }
+          }}
+        />
+      )}
+      {isAdmin && profile?.user_id && (
+        <AdminUserStorefrontModal
+          open={storefrontManagerOpen}
+          onOpenChange={setStorefrontManagerOpen}
+          userId={profile.user_id}
+          initialProfile={profile}
+          initialBusinessProfile={business}
+          showOpenUserManagerLink={true}
+          onUpdated={async () => {
+            const [pRes, bRes, verifRes] = await Promise.all([
+              supabase.from('profiles').select('user_id, display_name, business_name, avatar_url, business_logo_url, business_description, business_category, business_location, business_phone, business_website, business_slug, created_at, is_verified, verification_status').eq('user_id', profile.user_id).maybeSingle(),
+              (supabase.from('business_profiles') as any).select('*').eq('user_id', profile.user_id).maybeSingle(),
+              getUserVerificationRecord(profile.user_id),
+            ]);
+            if (pRes.data) setProfile(pRes.data);
+            if (bRes.data) setBusiness(bRes.data);
+            if (verifRes) setVerificationRecord(verifRes);
           }}
         />
       )}

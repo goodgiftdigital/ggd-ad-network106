@@ -142,14 +142,6 @@ const App = () => (
                 <Route path="/my-business" element={<Index initialTab="my-business" />} />
                 <Route path="/business-inside" element={<Index initialTab="business-inside" />} />
                 <Route path="/hidden-business" element={<Index initialTab="business-inside" />} />
-                <Route
-                  path="/jingle-studio"
-                  element={<FeatureRoute feature="brand_jingle_studio" element={<Index initialTab="jingle-studio" />} />}
-                />
-                <Route
-                  path="/brand-jingle"
-                  element={<FeatureRoute feature="brand_jingle_studio" element={<Index initialTab="jingle-studio" />} />}
-                />
 
                 {/* Business Directory & Storefronts */}
                 <Route

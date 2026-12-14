@@ -3,7 +3,7 @@ export interface VixoraToolEntry {
   name: string;
   shortDescription: string;
   fullDescription: string;
-  category: 'video' | 'voice' | 'growth' | 'creative' | 'mentorship';
+  category: 'growth' | 'creative' | 'mentorship';
   icon: string;
   gradient: string;
   badge?: string;
@@ -42,7 +42,7 @@ export const VIXORA_TOOLS_REGISTRY: VixoraToolEntry[] = [
   },
   {
     id: 'tool_script_genius',
-    name: 'Direct Ad & Video Script Writer',
+    name: 'Direct Ad Script Writer',
     shortDescription: 'Generate clear, high-retention ad scripts with hooks, talking points & CTAs.',
     fullDescription: 'Generates structured ad and outreach scripts optimized for clarity and conversion.',
     category: 'growth',
@@ -56,8 +56,8 @@ export const VIXORA_TOOLS_REGISTRY: VixoraToolEntry[] = [
   {
     id: 'tool_growth_seo',
     name: 'Growth & SEO Suite',
-    shortDescription: 'High-ranking SEO tags, 3-second viral opening hooks & thumbnail concepts.',
-    fullDescription: 'Supercharge video CTR and search discoverability. Generate comma-separated tags, 5 high-retention opening hooks, and high-CTR visual thumbnail concepts.',
+    shortDescription: 'Useful SEO tags, strong opening hooks & content angles.',
+    fullDescription: 'Improve search discoverability and engagement with relevant SEO tags, strong opening hooks, and practical content angles.',
     category: 'growth',
     icon: 'fa-bolt-lightning',
     gradient: 'from-emerald-500 to-teal-600',
@@ -94,19 +94,6 @@ export const VIXORA_TOOLS_REGISTRY: VixoraToolEntry[] = [
     keywords: ['flyer', 'banner', 'thumbnail', 'graphic', 'poster', 'instagram', 'image', 'design']
   },
   {
-    id: 'tool_subtitle_styler',
-    name: 'TikTok Subtitle & Caption Styler',
-    shortDescription: 'CapCut & TikTok style animated subtitles with pop green highlights.',
-    fullDescription: 'Apply trendy, high-retention subtitle presets including TikTok Pop Green, YouTube Bold Yellow, Cyber Neon, and Minimal White.',
-    category: 'creative',
-    icon: 'fa-closed-captioning',
-    gradient: 'from-teal-500 to-emerald-600',
-    badge: 'CAPCUT STYLE',
-    actionType: 'chat_command',
-    suggestedPrompt: 'Set subtitle caption style to TikTok Pop Green',
-    keywords: ['subtitles', 'captions', 'tiktok captions', 'capcut', 'text overlay', 'style']
-  },
-  {
     id: 'tool_sister_vixora',
     name: 'Sister Vixora Faith & Growth Mentor',
     shortDescription: 'Spiritual motivation, faith alignment, and personal growth guidance.',
@@ -124,7 +111,7 @@ export const VIXORA_TOOLS_REGISTRY: VixoraToolEntry[] = [
     id: 'tool_learned_skills',
     name: 'Custom Learned Skills & Brand Rules',
     shortDescription: 'Teach Vixora custom workflow preferences, channel voice, and formatting rules.',
-    fullDescription: 'Store persistent rules and skills into Vixora AI memory. Customize video durations, preferred voice narrators, or brand styling guidelines.',
+    fullDescription: 'Store persistent rules and skills into Vixora AI memory. Customize brand voice, response style, and workflow preferences.',
     category: 'mentorship',
     icon: 'fa-brain',
     gradient: 'from-indigo-500 to-purple-600',

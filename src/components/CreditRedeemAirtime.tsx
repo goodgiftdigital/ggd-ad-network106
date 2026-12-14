@@ -601,7 +601,7 @@ export const CreditRedeemAirtime: React.FC<CreditRedeemAirtimeProps> = ({
             </h1>
 
             <p className="text-xs sm:text-sm text-zinc-300 leading-relaxed">
-              Spend your wallet credits on marketing apps, digital products, and mobile data bundles — all unlocked in one place.
+              Spend your wallet credits on digital products, airtime and data bundles — all unlocked in one place.
             </p>
           </div>
 
@@ -717,7 +717,7 @@ export const CreditRedeemAirtime: React.FC<CreditRedeemAirtimeProps> = ({
             {(
               [
                 { id: 'all', label: `All (${countByType.all})`, icon: Layers },
-                { id: 'marketing_app', label: `Marketing Apps (${countByType.marketing_app})`, icon: Store },
+                { id: 'marketing_app', label: `Apps & Software (${countByType.marketing_app})`, icon: Store },
                 { id: 'digital_product', label: `Digital Products (${countByType.digital_product})`, icon: BookOpen },
                 { id: 'data', label: `Data Bundles (${countByType.data})`, icon: Wifi },
               ] as const
@@ -815,7 +815,7 @@ export const CreditRedeemAirtime: React.FC<CreditRedeemAirtimeProps> = ({
                     <div>
                       <h2 className="text-sm sm:text-base font-black text-foreground flex items-center gap-2">
                         <Sparkles className="h-4 w-4 text-orange-500" />
-                        <span>Marketing Apps & Digital Products</span>
+                        <span>Digital Products</span>
                       </h2>
                       <p className="text-[11px] sm:text-xs text-muted-foreground">
                         Unlock growth tools, software, and digital playbooks using wallet credits

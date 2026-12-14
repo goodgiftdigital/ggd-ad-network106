@@ -64,7 +64,7 @@ describe('firebaseMediaService', () => {
   it('keeps supported media-library tools and excludes retired generation tools', () => {
     const toolNames = VIXORA_AGENT_TOOLS.map((t) => t.name);
     expect(toolNames).not.toContain('generateBrandJingle');
-    expect(toolNames).toContain('findOrCreateBackgroundMusic');
+    expect(toolNames).toContain('browseBackgroundMusic');
     expect(toolNames).toContain('manageFirebaseAiStorage');
     expect(toolNames).not.toContain('createVideoInChat');
     expect(toolNames).not.toContain('configureAndCreateAutopilotVideo');

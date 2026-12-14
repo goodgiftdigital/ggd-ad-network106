@@ -17,7 +17,7 @@ import {
   BGM_TRACKS 
 } from '../services/serverVideoEngine';
 import { PRESET_SFX_CATALOG } from '../sfxLibrary';
-import { SERVER_MUSIC_TRACKS, SERVER_VOICE_OPTIONS } from '../services/serverCatalog';
+import { SERVER_MUSIC_TRACKS } from '../services/serverCatalog';
 import {
   persistApiKey,
   fetchAllApiKeys,
@@ -114,7 +114,7 @@ export function registerVixoraRoutes(app: express.Express) {
   });
 
   // ==========================================================================
-  // 1. VIDEO CREATION & RENDERING ENGINE ENDPOINTS
+  // 1. LEGACY MEDIA ASSETS AND PROJECT ENDPOINTS
   // ==========================================================================
 
   /**
@@ -890,187 +890,6 @@ Return strictly valid JSON with keys: title, niche, platform, goal, faithAlignme
   };
 
   app.post(['/api/ai/generate', '/api/public/v1/ai/generate'], handleAIGenerate);
-
-  // ==========================================================================
-  // 3. GOOGLE AI VOICEOVER (GEMINI TTS) - FLAGSHIP GOOGLE KORE VOICE
-  // ==========================================================================
-
-  function pcmToWavBuffer(pcmBase64: string, sampleRate = 24000, numChannels = 1): Buffer {
-    const pcmBuffer = Buffer.from(pcmBase64, 'base64');
-    const wavHeader = Buffer.alloc(44);
-    const totalDataLen = pcmBuffer.length;
-    const totalFileLen = totalDataLen + 36;
-    const byteRate = sampleRate * numChannels * 2;
-    const blockAlign = numChannels * 2;
-
-    wavHeader.write('RIFF', 0);
-    wavHeader.writeUInt32LE(totalFileLen, 4);
-    wavHeader.write('WAVE', 8);
-    wavHeader.write('fmt ', 12);
-    wavHeader.writeUInt32LE(16, 16);
-    wavHeader.writeUInt16LE(1, 20);
-    wavHeader.writeUInt16LE(numChannels, 22);
-    wavHeader.writeUInt32LE(sampleRate, 24);
-    wavHeader.writeUInt32LE(byteRate, 28);
-    wavHeader.writeUInt16LE(blockAlign, 32);
-    wavHeader.writeUInt16LE(16, 34);
-    wavHeader.write('data', 36);
-    wavHeader.writeUInt32LE(totalDataLen, 40);
-
-    return Buffer.concat([wavHeader, pcmBuffer]);
-  }
-
-  function resolveGoogleVoiceName(voice?: string): string {
-    if (!voice) return 'Kore';
-    const v = voice.toLowerCase();
-    if (v.includes('kore')) return 'Kore';
-    if (v.includes('aoede')) return 'Aoede';
-    if (v.includes('puck')) return 'Puck';
-    if (v.includes('charon')) return 'Charon';
-    if (v.includes('fenrir')) return 'Fenrir';
-    if (v.includes('zephyr')) return 'Zephyr';
-    return 'Kore';
-  }
-
-  const handleAudioTTS = async (req: express.Request, res: express.Response) => {
-    try {
-      const { text, voice = 'Kore', speed = 1.0, format = 'mp3', apiKey } = req.body || {};
-
-      if (!text) {
-        return res.status(400).json({
-          ok: false,
-          error: 'Field "text" is required for voiceover synthesis'
-        });
-      }
-
-      const isInvalidKey = (k?: string) => {
-        if (!k) return true;
-        const clean = k.trim();
-        return (
-          !clean ||
-          clean === 'undefined' ||
-          clean === 'null' ||
-          clean === 'your_gemini_api_key_here' ||
-          clean.includes('AIzaSyAd6JjVFP5LYmtiSUXLH-HZGIPlHcseohA') ||
-          clean.includes('AIzaSyAeCyBC9daZbvXNRtfLjxBWwpF3MwXJggk') ||
-          clean.includes('AIzaSyCBO1PRv5h9aQAB3rWb') ||
-          clean.startsWith('AIzaSy...') ||
-          clean === 'AIzaSy...'
-        );
-      };
-
-      const googleVoiceName = resolveGoogleVoiceName(voice);
-      const effectiveKey = (!isInvalidKey(apiKey) ? apiKey : '') || (process.env.GEMINI_API_KEY || process.env.GEMENINI_API_KEY) || process.env.API_KEY || '';
-      
-      let audioBuffer: Buffer | null = null;
-      let rawBase64 = '';
-
-      if (effectiveKey) {
-        try {
-          const ai = new GoogleGenAI({
-            apiKey: effectiveKey,
-            httpOptions: { headers: { 'User-Agent': 'aistudio-build' } }
-          });
-
-          const speechRes = await ai.models.generateContent({
-            model: 'gemini-3.1-flash-tts-preview',
-            contents: text,
-            config: {
-              responseModalities: [Modality.AUDIO],
-              speechConfig: {
-                voiceConfig: {
-                  prebuiltVoiceConfig: {
-                    voiceName: googleVoiceName
-                  }
-                }
-              }
-            }
-          });
-
-          const inlineData = speechRes.candidates?.[0]?.content?.parts?.[0]?.inlineData;
-          if (inlineData?.data) {
-            rawBase64 = inlineData.data;
-            audioBuffer = pcmToWavBuffer(rawBase64, 24000, 1);
-          }
-        } catch (genaiErr: any) {
-          console.warn('[Google AI Voice synthesis notice]:', genaiErr?.message || genaiErr);
-        }
-      }
-
-      const wordCount = text.split(/\s+/).length;
-      const estimatedDurationSec = Math.max(3, Math.round((wordCount / 140) * 60 / speed));
-
-      if (audioBuffer) {
-        const base64Audio = audioBuffer.toString('base64');
-
-        // If client accepts binary stream directly
-        if (req.headers.accept?.includes('audio/')) {
-          res.setHeader('Content-Type', 'audio/wav');
-          res.setHeader('Content-Length', audioBuffer.length);
-          return res.send(audioBuffer);
-        }
-
-        return res.json({
-          ok: true,
-          provider: 'google.gemini',
-          model: 'gemini-3.1-flash-tts-preview',
-          voice: googleVoiceName,
-          text,
-          speed,
-          estimated_duration_seconds: estimatedDurationSec,
-          audio_format: 'wav',
-          audio_base64: base64Audio,
-          status: 'ready',
-          message: `Google AI Voice (${googleVoiceName}) synthesized successfully`,
-          audio_stream_url: `data:audio/wav;base64,${base64Audio}`
-        });
-      }
-
-      // If direct generation had transient issue, return structured ready format
-      return res.json({
-        ok: true,
-        provider: 'google.gemini',
-        voice: googleVoiceName,
-        text,
-        speed,
-        estimated_duration_seconds: estimatedDurationSec,
-        audio_format: 'browser-speech',
-        status: 'ready',
-        message: `Google AI Voice (${googleVoiceName}) prepared for playback`,
-        audio_stream_url: ''
-      });
-    } catch (err: any) {
-      console.error('[Audio TTS General Error]:', err);
-      return res.status(500).json({
-        ok: false,
-        error: err?.message || 'Voiceover synthesis failed'
-      });
-    }
-  };
-
-  app.post('/api/fish-audio/tts', handleAudioTTS);
-  app.post('/api/public/v1/audio/tts', handleAudioTTS);
-  app.post('/api/audio/tts', handleAudioTTS);
-  app.post('/api/tts', handleAudioTTS);
-  app.post('/audio/tts', handleAudioTTS);
-
-  app.get(['/api/public/v1/audio/voices', '/api/audio/voices', '/audio/voices'], (req, res) => {
-    res.json({
-      ok: true,
-      count: SERVER_VOICE_OPTIONS.length,
-      voices: SERVER_VOICE_OPTIONS.map(v => ({
-        id: v.id,
-        name: v.name,
-        voiceName: v.voiceName,
-        accent: v.accent,
-        gender: v.gender,
-        description: v.description,
-        sampleText: v.sampleText,
-        badge: v.badge || null,
-        isVixoraVoice: !!v.isVixoraVoice
-      }))
-    });
-  });
 
   // ==========================================================================
   // 4. SOUND EFFECTS & MUSIC CATALOG ENDPOINTS

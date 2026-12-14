@@ -181,10 +181,8 @@ function isServerFeatureEnabled(key: string, toggles: Record<string, boolean>): 
     credit_wallet: ['task_wallet'],
     save_favorite: ['favorites'],
     storefronts: ['business_sites'],
-    brand_jingle_studio: ['nigerian_jingle', 'jingle_studio', 'brand_jingle'],
   };
 
-  const DEFAULT_FALSE_FEATURES = new Set(['brand_jingle_studio']);
 
   let canonical = key;
   for (const [canon, aliases] of Object.entries(canonicalToAliases)) {
@@ -201,7 +199,7 @@ function isServerFeatureEnabled(key: string, toggles: Record<string, boolean>): 
     if (toggles[alias] !== undefined) return toggles[alias] === true;
   }
 
-  return !DEFAULT_FALSE_FEATURES.has(canonical);
+  return true;
 }
 
 // Public non-sensitive endpoint returning current cached feature toggles

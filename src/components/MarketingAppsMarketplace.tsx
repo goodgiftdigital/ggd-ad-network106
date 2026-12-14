@@ -29,11 +29,11 @@ const MarketingAppsMarketplace: React.FC<MarketingAppsMarketplaceProps> = ({
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const { isEnabled, aiChatEnabled, loading: togglesLoading } = useFeatureToggles();
-  const [activeMarketTab, setActiveMarketTab] = useState<'apps' | 'naija_script' | 'brand_jingle' | 'vixora_tools' | 'link_shortener'>(() => {
+  const [activeMarketTab, setActiveMarketTab] = useState<'apps' | 'naija_script' | 'vixora_tools' | 'link_shortener'>(() => {
     if (typeof window !== 'undefined') {
       const params = new URLSearchParams(window.location.search);
       const sec = (params.get('section') || params.get('marketTab') || '').toLowerCase();
-      if (sec === 'naija_script' || sec === 'brand_jingle' || sec === 'vixora_tools' || sec === 'link_shortener') {
+      if (sec === 'naija_script' || sec === 'vixora_tools' || sec === 'link_shortener') {
         return sec as any;
       }
     }
@@ -48,11 +48,10 @@ const MarketingAppsMarketplace: React.FC<MarketingAppsMarketplaceProps> = ({
   const [loading, setLoading] = useState(true);
 
   const showVixoraToolsTab = !togglesLoading && aiChatEnabled && isEnabled('vixora_tools');
-  const showJingleStudioTab = !togglesLoading && isEnabled('brand_jingle_studio');
 
   useEffect(() => {
     const sec = (searchParams.get('section') || searchParams.get('marketTab') || '').toLowerCase();
-    if (sec === 'naija_script' || sec === 'brand_jingle' || sec === 'vixora_tools' || sec === 'link_shortener' || sec === 'apps') {
+    if (sec === 'naija_script' || sec === 'vixora_tools' || sec === 'link_shortener' || sec === 'apps') {
       setActiveMarketTab(sec as any);
     }
   }, [searchParams]);
@@ -61,10 +60,7 @@ const MarketingAppsMarketplace: React.FC<MarketingAppsMarketplaceProps> = ({
     if (!showVixoraToolsTab && activeMarketTab === 'vixora_tools') {
       setActiveMarketTab('apps');
     }
-    if (!showJingleStudioTab && activeMarketTab === 'brand_jingle') {
-      setActiveMarketTab('apps');
-    }
-  }, [showVixoraToolsTab, showJingleStudioTab, activeMarketTab]);
+  }, [showVixoraToolsTab, activeMarketTab]);
 
   useEffect(() => {
     fetchData();
@@ -225,19 +221,6 @@ const MarketingAppsMarketplace: React.FC<MarketingAppsMarketplaceProps> = ({
             <span>Naija Script & Copy Genius</span>
             <Badge className="bg-amber-400 text-neutral-950 text-[9px] font-black px-1.5 py-0">🇳🇬 AI</Badge>
           </button>
-          {showJingleStudioTab && (
-            <button
-              onClick={() => setActiveMarketTab('brand_jingle')}
-              className={`flex-1 min-w-[160px] flex items-center justify-center gap-2 py-2 px-3 rounded-lg text-xs font-bold transition-all cursor-pointer ${
-                activeMarketTab === 'brand_jingle'
-                  ? 'bg-orange-600 text-white shadow-md'
-                  : 'text-muted-foreground hover:text-foreground'
-              }`}
-            >
-              <Music className="h-3.5 w-3.5" />
-              <span>Nigerian Jingle Studio</span>
-            </button>
-          )}
           {showVixoraToolsTab && (
             <button
               onClick={() => setActiveMarketTab('vixora_tools')}
@@ -284,13 +267,6 @@ const MarketingAppsMarketplace: React.FC<MarketingAppsMarketplaceProps> = ({
       {pagePlacement === 'marketplace' && activeMarketTab === 'link_shortener' && (
         <div className="pt-1">
           <LinkShortener />
-        </div>
-      )}
-
-      {/* When Nigerian Brand Jingle Studio tab is active */}
-      {pagePlacement === 'marketplace' && activeMarketTab === 'brand_jingle' && showJingleStudioTab && (
-        <div className="pt-1">
-          <BrandJingleStudio />
         </div>
       )}
 

@@ -100,11 +100,7 @@ export function registerVixoraRoutes(app: express.Express) {
     res.json({
       ok: true,
       endpoints: {
-        video_status: '/api/public/v1/videos/status',
-        videos_list: '/api/public/v1/videos/list',
         generate_script: '/api/public/v1/scripts/generate',
-        voiceover_tts: '/api/public/v1/audio/tts',
-        available_voices: '/api/public/v1/audio/voices',
         sfx_catalog: '/api/public/v1/audio/sfx',
         music_catalog: '/api/public/v1/audio/music',
         stock_search: '/api/public/v1/assets/search',
@@ -114,9 +110,6 @@ export function registerVixoraRoutes(app: express.Express) {
         auth_sync: '/api/public/v1/auth/sync',
         download_asset: '/api/public/v1/assets/download/:filename'
       },
-      supported_aspect_ratios: ['vertical', 'square', 'horizontal'],
-      supported_durations: ['15s', '30s', '60s'],
-      voices: SERVER_VOICE_OPTIONS.map(v => ({ id: v.id, name: v.name, voiceName: v.voiceName, accent: v.accent, gender: v.gender }))
     });
   });
 

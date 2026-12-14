@@ -76,7 +76,6 @@ import { FavoritesQuickButton } from "@/components/favorites/FavoritesQuickButto
 import { FavoritesPage } from "@/components/favorites/FavoritesPage";
 import { HeaderWallets } from "@/components/wallet/HeaderWallets";
 import { useScrollNavVisibility } from "@/hooks/useScrollNavVisibility";
-import BrandJingleStudio from "@/components/BrandJingleStudio";
 import { usePresence } from "@/contexts/PresenceContext";
 import {
   OnlineNavigatorHeaderButton,
@@ -169,7 +168,6 @@ const Dashboard = ({ onLogout, userEmail, initialTab }: DashboardProps) => {
       if (['online', 'online-navigator'].includes(path)) return 'online';
       if (['community', 'feed'].includes(path)) return 'feed';
       if (['redeem', 'redeem-airtime', 'airtime'].includes(path)) return 'redeem-airtime';
-      if (['jingle-studio', 'brand-jingle'].includes(path)) return 'jingle-studio';
       if (['business-inside', 'hidden-business', 'inside-business'].includes(path)) return 'business-inside';
       if (['wallet', 'tasks', 'campaigns', 'directory', 'marketplace', 'favorites', 'my-business', 'support'].includes(path)) return path;
       const saved = safeStorage.getItem('ggd_active_tab');
@@ -232,9 +230,6 @@ const Dashboard = ({ onLogout, userEmail, initialTab }: DashboardProps) => {
     }
     if (['favorites', 'saved', 'wishlist', 'bookmarks'].includes(tab)) {
       return isEnabled('save_favorite');
-    }
-    if (['jingle-studio', 'brand-jingle', 'jingle'].includes(tab)) {
-      return isEnabled('brand_jingle_studio') || isAdmin;
     }
     if (['business-inside', 'hidden-business', 'inside-business'].includes(tab)) {
       return canAccessBusinessInside;
@@ -1477,13 +1472,6 @@ const Dashboard = ({ onLogout, userEmail, initialTab }: DashboardProps) => {
 
       case 'email-studio':
         return <AdminEmailStudio />;
-
-      case 'jingle-studio':
-      case 'brand-jingle':
-      case 'jingle':
-        return (isEnabled('brand_jingle_studio') || isAdmin)
-          ? <BrandJingleStudio isAdminView={isAdmin} onNavigate={handleTabChange} />
-          : disabled;
 
       case 'admin':
         return null;

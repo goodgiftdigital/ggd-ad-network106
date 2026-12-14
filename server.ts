@@ -26,7 +26,6 @@ import { registerAirtimeRoutes } from './src/server/airtimeRoutes';
 import { registerWebPushRoutes, sendWebPushNotification } from './src/server/webPushRoutes';
 import { registerTaskBankRoutes } from './src/server/taskBankRoutes';
 import { registerLocationRoutes } from './src/server/locationRoutes';
-import { registerJingleRoutes } from './src/server/jingleRoutes';
 import { registerPresenceRoutes } from './src/server/presenceRoutes';
 import { registerLinkPreviewRoutes } from './src/server/linkPreviewRoutes';
 import { handleVixoraApiRequest } from './src/lib/vixoraServerHandler';
@@ -4011,18 +4010,6 @@ async function startServer() {
     console.warn('[Location Engine] Route registration notice:', locationErr);
   }
 
-  // Register Nigerian Brand Jingle Studio Routes
-  try {
-    registerJingleRoutes(app, {
-      getCandidateGeminiKeys,
-      refreshServerFeatureToggles,
-      isServerFeatureEnabled,
-      getServerSupabaseConfig,
-    });
-    console.log('[Jingle Studio] Nigerian Brand Jingle routes registered successfully');
-  } catch (jingleErr) {
-    console.warn('[Jingle Studio] Route registration notice:', jingleErr);
-  }
 
   // Register Real-Time Online Presence & Visibility Settings Routes
   try {

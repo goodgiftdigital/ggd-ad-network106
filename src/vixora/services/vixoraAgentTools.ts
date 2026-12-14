@@ -8,7 +8,6 @@ import { NigerianDialectId } from "@/lib/nigerianBeatSynth";
 import {
   fetchFirebaseAiStudioAssets,
   fetchFirebaseBackgroundMusic,
-  saveBackgroundMusicToFirebase,
   uploadDataUrlToFirebaseStorage,
 } from "@/services/firebaseMediaService";
 import { getFirebaseAuthUid } from "@/lib/firebase";
@@ -711,97 +710,30 @@ export const VIXORA_AGENT_TOOLS: VixoraToolDefinition[] = [
   },
   {
     name: 'findOrCreateBackgroundMusic',
-    description: 'Searches Firebase background_music tracks and curated presets, OR generates a brand-new Nigerian Afrobeats/Amapiano/Highlife/Afropop/Fuji background track and saves it into Firebase Storage & Firestore.',
+    description: 'Browses existing background music tracks and curated presets in the Vixora media library.',
     parameters: {
       type: Type.OBJECT,
       properties: {
-        action: { type: Type.STRING, enum: ['search', 'create', 'list'], description: 'Use "create" to compose and store a new background instrumental beat in Firebase, or "search"/"list" to browse existing tracks.' },
-        mood: { type: Type.STRING, description: 'Mood or genre e.g. afrobeats, amapiano, highlife, afropop, fuji_fiesta, motivational, calm, upbeat, corporate, tech, dramatic.' },
-        title: { type: Type.STRING, description: 'Custom title when creating a new background music track.' },
-        bpm: { type: Type.NUMBER, description: 'Tempo in BPM (e.g. 96 to 124).' },
+        action: { type: Type.STRING, enum: ['search', 'list'], description: 'Browse existing background music tracks.' },
+        mood: { type: Type.STRING, description: 'Mood or genre filter such as afrobeats, amapiano, highlife, motivational, calm, upbeat, corporate, or dramatic.' },
         query: { type: Type.STRING, description: 'Keyword filter when searching music tracks.' }
       }
     },
     execute: async (args, ctx) => {
-      const action = args.action || 'search';
       const rawMood = String(args.mood || args.query || 'afrobeats').toLowerCase().trim();
-
-      if (action === 'create') {
-        let styleId: JingleStyleId = 'afrobeats';
-        if (rawMood.includes('amapiano')) styleId = 'amapiano';
-        else if (rawMood.includes('highlife') || rawMood.includes('guitar')) styleId = 'highlife';
-        else if (rawMood.includes('afropop') || rawMood.includes('luxe') || rawMood.includes('chill') || rawMood.includes('calm')) styleId = 'afropop';
-        else if (rawMood.includes('fuji') || rawMood.includes('fiesta')) styleId = 'fuji_fiesta';
-
-        const styleMeta = NIGERIAN_JINGLE_STYLES.find((s) => s.id === styleId) || NIGERIAN_JINGLE_STYLES[0];
-        const bpm = typeof args.bpm === 'number' && args.bpm >= 75 && args.bpm <= 140 ? Math.round(args.bpm) : styleMeta.defaultBpm;
-
-        const { instrumentalBlob, durationSec } = await renderNigerianJingleMix({
-          vocalBase64: null,
-          styleId,
-          bpm,
-          beatGain: 0.72,
-          vocalGain: 1.0,
-          durationFallbackSec: 28,
-        });
-
-        let supabaseUid: string | undefined;
-        try {
-          const { data: { user } } = await supabase.auth.getUser();
-          supabaseUid = user?.id;
-        } catch {}
-
-        const saved = await saveBackgroundMusicToFirebase({
-          title: args.title || `Vixora ${styleMeta.label} Instrumental`,
-          mood: rawMood || styleId,
-          genre: styleMeta.label,
-          bpm,
-          durationSec,
-          description: `AI-synthesized ${styleMeta.label} background instrumental (${bpm} BPM) stored in Firebase Storage.`,
-          artist: ctx.userFullName || 'Vixora AI Studio',
-          audioBlob: instrumentalBlob,
-          isPublic: false,
-          source: 'ai_synth',
-          supabaseUserId: supabaseUid,
-        });
-
-        ctx.setGlobalExtractedMood?.(saved.mood);
-
-        return {
-          success: true,
-          executedActionName: 'findOrCreateBackgroundMusic',
-          data: {
-            musicResult: {
-              action: 'created',
-              tracks: [saved],
-              activeTrack: saved,
-            }
-          },
-          message: `Composed "${saved.title}" (${bpm} BPM, ${durationSec}s) and saved it to Firebase Storage & Firestore!`
-        };
-      }
-
       const tracks = await fetchFirebaseBackgroundMusic({
         mood: rawMood,
         queryText: args.query,
         includePresets: true,
       });
-
       if (tracks[0] && ctx.setGlobalExtractedMood) {
         ctx.setGlobalExtractedMood(tracks[0].mood);
       }
-
       return {
         success: true,
         executedActionName: 'findOrCreateBackgroundMusic',
-        data: {
-          musicResult: {
-            action: 'list',
-            tracks: tracks.slice(0, 6),
-            activeTrack: tracks[0],
-          }
-        },
-        message: `Loaded ${tracks.length} background music tracks from Firebase & Vixora Library!`
+        data: { musicResult: { action: 'list', tracks: tracks.slice(0, 6), activeTrack: tracks[0] } },
+        message: `Loaded ${tracks.length} existing background music tracks from the Vixora Library.`
       };
     }
   },

@@ -451,7 +451,7 @@ FIREBASE MEDIA LIBRARY:
         'generateFlyerImage',
         'generateViralScript',
         'generateSeoTagsAndHooks',
-        'findOrCreateBackgroundMusic',
+        'browseBackgroundMusic',
         'manageFirebaseAiStorage',
         'changeMusicSettings',
         'learnUserCustomSkill',
@@ -735,7 +735,7 @@ FIREBASE MEDIA LIBRARY:
 
       // Background Music Library
       else if ((lower.includes('background music') || lower.includes('bg music') || lower.includes('soundtrack') || lower.includes('instrumental') || lower.includes('beat') || lower.includes('music')) && !musicResultData) {
-        const musicTool = VIXORA_AGENT_TOOLS.find((t) => t.name === 'findOrCreateBackgroundMusic');
+        const musicTool = VIXORA_AGENT_TOOLS.find((t) => t.name === 'browseBackgroundMusic');
         if (musicTool) {
           const mood = lower.includes('amapiano')
             ? 'amapiano'

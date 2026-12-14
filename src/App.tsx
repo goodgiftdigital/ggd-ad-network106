@@ -82,10 +82,12 @@ const RouteFallback = () => (
  */
 const FeatureRoute = ({
   feature,
+  anyFeatures,
   requireAiChat = false,
   element,
 }: {
   feature?: string;
+  anyFeatures?: string[];
   requireAiChat?: boolean;
   element: React.ReactNode;
 }) => {
@@ -95,6 +97,9 @@ const FeatureRoute = ({
     return <Navigate to="/" replace />;
   }
   if (feature && !isEnabled(feature)) {
+    return <Navigate to="/" replace />;
+  }
+  if (anyFeatures && anyFeatures.length > 0 && !anyFeatures.some((f) => isEnabled(f))) {
     return <Navigate to="/" replace />;
   }
   return <>{element}</>;
@@ -175,7 +180,30 @@ const App = () => (
                 />
                 <Route
                   path="/marketing-app/:id"
-                  element={<FeatureRoute feature="marketing_apps_marketplace" element={<MarketingAppDetailPage />} />}
+                  element={
+                    <FeatureRoute
+                      anyFeatures={["marketing_apps_marketplace", "credit_airtime_redeem"]}
+                      element={<MarketingAppDetailPage />}
+                    />
+                  }
+                />
+                <Route
+                  path="/digital-product/:id"
+                  element={
+                    <FeatureRoute
+                      anyFeatures={["credit_airtime_redeem", "marketing_apps_marketplace"]}
+                      element={<MarketingAppDetailPage />}
+                    />
+                  }
+                />
+                <Route
+                  path="/redeem-item/:id"
+                  element={
+                    <FeatureRoute
+                      anyFeatures={["credit_airtime_redeem", "marketing_apps_marketplace"]}
+                      element={<MarketingAppDetailPage />}
+                    />
+                  }
                 />
 
                 {/* Smart Links */}

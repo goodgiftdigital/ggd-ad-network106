@@ -11,7 +11,7 @@ import {
   Wifi, Coins, Sparkles, ShieldCheck, ArrowRight,
   Copy, Clock, Search, Lock, Unlock,
   RefreshCw, CheckCircle2, ArrowUpRight, Store,
-  AlertTriangle, Package, BookOpen, Layers
+  AlertTriangle, Package, BookOpen, Layers, Eye
 } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
@@ -34,7 +34,7 @@ import { playRedeemSound } from "@/utils/redeemSound";
 import { notifyAdminsSystemUpdate } from "@/services/adminNotificationHelper";
 import { DEFAULT_RATES, getConversionRates, gggToEco, ecoToNaira, type ConversionRates } from "@/utils/conversionRates";
 import { Label } from "@/components/ui/label";
-import { getMarketingAppPath } from "@/lib/marketingApps";
+import { getRedeemItemPath } from "@/lib/marketingApps";
 import { calculateRedeemProgress, formatCreditNumber } from "@/lib/redeemProgress";
 
 interface CreditRedeemAirtimeProps {
@@ -532,12 +532,8 @@ export const CreditRedeemAirtime: React.FC<CreditRedeemAirtimeProps> = ({
       >
         {/* LAYER 1: Top Visual Header Stage */}
         <div
-          onClick={() => {
-            if (offer.type === 'marketing_app') {
-              navigate(getMarketingAppPath(offer.id));
-            }
-          }}
-          className={`relative h-24 sm:h-32 overflow-hidden bg-slate-900 ${offer.type === 'marketing_app' ? 'cursor-pointer' : ''}`}
+          onClick={() => navigate(getRedeemItemPath(offer.id, offer.type))}
+          className="relative h-24 sm:h-32 overflow-hidden bg-slate-900 cursor-pointer"
         >
           {offer.image_url ? (
             <>
@@ -601,23 +597,29 @@ export const CreditRedeemAirtime: React.FC<CreditRedeemAirtimeProps> = ({
 
         {/* LAYER 2: Card Details, Redemption Progress & Action Body */}
         <div className="p-2.5 sm:p-4 flex-1 flex flex-col justify-between gap-2.5">
-          <div
-            onClick={() => {
-              if (offer.type === 'marketing_app') {
-                navigate(getMarketingAppPath(offer.id));
-              }
-            }}
-            className={`space-y-1 ${offer.type === 'marketing_app' ? 'cursor-pointer' : ''}`}
-          >
-            <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground truncate">
-              {eyebrowText}
-            </p>
-            <h3 className={`font-black text-xs sm:text-sm text-foreground line-clamp-2 leading-snug ${offer.type === 'marketing_app' ? 'group-hover:text-orange-600 transition-colors' : ''}`}>
-              {offer.title}
-            </h3>
-            <p className="text-[11px] sm:text-xs text-muted-foreground line-clamp-2 leading-relaxed">
-              {offer.description}
-            </p>
+          <div className="space-y-1">
+            <div
+              onClick={() => navigate(getRedeemItemPath(offer.id, offer.type))}
+              className="space-y-1 cursor-pointer"
+            >
+              <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground truncate">
+                {eyebrowText}
+              </p>
+              <h3 className="font-black text-xs sm:text-sm text-foreground line-clamp-2 leading-snug group-hover:text-orange-600 transition-colors">
+                {offer.title}
+              </h3>
+              <p className="text-[11px] sm:text-xs text-muted-foreground line-clamp-2 leading-relaxed">
+                {offer.description}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => navigate(getRedeemItemPath(offer.id, offer.type))}
+              className="inline-flex items-center gap-1 text-[11px] font-bold text-orange-600 dark:text-orange-400 hover:underline pt-0.5 cursor-pointer"
+            >
+              <Eye className="h-3 w-3 shrink-0" />
+              <span>View Full Details</span>
+            </button>
           </div>
 
           {/* Redemption Progress Indicator */}

@@ -1,8 +1,10 @@
 import { supabase } from "@/integrations/supabase/client";
 import { classifyVideoUrl, normalizeUrl } from "@/utils/urlParser";
+import { DEFAULT_REDEEM_OFFERS, type RedeemType } from "@/services/redeemMarketplaceService";
 
 export const MARKETING_APPS_PLACEMENTS_KEY = "marketing_apps_placements";
 export const MARKETING_APPS_MEDIA_META_KEY = "marketing_apps_media_meta";
+export const REDEEM_META_SETTINGS_KEY = "airtime_data_redeem_meta";
 
 export const REDEEM_ONLY_PLACEMENT_KEYS = [
   "airtime_data_redeem",
@@ -35,6 +37,14 @@ export interface MarketingAppMediaMeta {
   sales_badge?: string;
 }
 
+export interface RedeemOfferMeta {
+  type?: RedeemType;
+  network?: string;
+  denomination?: string;
+  instructions?: string;
+  reward_logo_url?: string;
+}
+
 export interface EnrichedMarketingApp extends MarketingAppRow {
   extra_images: string[];
   gallery_images: string[];
@@ -49,10 +59,25 @@ export interface EnrichedMarketingApp extends MarketingAppRow {
   sales_guarantee: string;
   sales_badge: string;
   placements: string[];
+  redeem_type?: RedeemType;
+  denomination?: string;
+  network?: string;
+  instructions?: string;
+  reward_logo_url?: string | null;
 }
 
 export function getMarketingAppPath(id: string): string {
   return `/marketing-app/${encodeURIComponent(id)}`;
+}
+
+export function getRedeemItemPath(id: string, type?: RedeemType | string | null): string {
+  if (type === "digital_product") {
+    return `/digital-product/${encodeURIComponent(id)}`;
+  }
+  if (type === "data" || type === "airtime") {
+    return `/redeem-item/${encodeURIComponent(id)}`;
+  }
+  return getMarketingAppPath(id);
 }
 
 export function isRedeemOnlyPlacement(placements: string[] | undefined | null): boolean {
@@ -101,6 +126,30 @@ export function parseMarketingAppsMediaMeta(raw?: string | null): Record<string,
           sales_cta_label: typeof entry.sales_cta_label === "string" ? entry.sales_cta_label.trim() : "",
           sales_guarantee: typeof entry.sales_guarantee === "string" ? entry.sales_guarantee.trim() : "",
           sales_badge: typeof entry.sales_badge === "string" ? entry.sales_badge.trim() : "",
+        };
+      }
+    }
+    return out;
+  } catch {
+    return {};
+  }
+}
+
+export function parseRedeemOffersMeta(raw?: string | null): Record<string, RedeemOfferMeta> {
+  if (!raw) return {};
+  try {
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {};
+    const out: Record<string, RedeemOfferMeta> = {};
+    for (const [k, v] of Object.entries(parsed)) {
+      if (v && typeof v === "object" && !Array.isArray(v)) {
+        const entry = v as Record<string, unknown>;
+        out[k] = {
+          type: typeof entry.type === "string" ? (entry.type as RedeemType) : undefined,
+          network: typeof entry.network === "string" ? entry.network.trim() : undefined,
+          denomination: typeof entry.denomination === "string" ? entry.denomination.trim() : undefined,
+          instructions: typeof entry.instructions === "string" ? entry.instructions.trim() : undefined,
+          reward_logo_url: typeof entry.reward_logo_url === "string" ? entry.reward_logo_url.trim() : undefined,
         };
       }
     }
@@ -214,7 +263,10 @@ export function splitHeadlineEmphasis(headline: string): {
 }
 
 export function buildDefaultSalesCopy(
-  app: Pick<MarketingAppRow, "title" | "description" | "is_free" | "credit_cost">
+  app: Pick<MarketingAppRow, "title" | "description" | "is_free" | "credit_cost"> & {
+    redeem_type?: RedeemType;
+    denomination?: string;
+  }
 ): {
   sales_headline: string;
   sales_subheadline: string;
@@ -227,6 +279,53 @@ export function buildDefaultSalesCopy(
   const cost = Math.max(0, Number(app.credit_cost) || 0);
   const title = (app.title || "GGD Growth App").trim();
   const description = (app.description || "").trim();
+  const redeemType = app.redeem_type;
+
+  if (redeemType === "digital_product") {
+    const badge = app.denomination?.trim() || "Digital Product";
+    return {
+      sales_headline: title,
+      sales_subheadline:
+        description ||
+        "Inspect full details about this digital product and unlock permanent access with your GGD wallet credits.",
+      sales_highlights: isFree
+        ? [
+            "Free digital resource — open and use immediately with no credit deduction",
+            "Full product details and usage guidance included before launch",
+            "Saved in your Redeem Hub Unlocked tab for anytime return",
+            "Verified by GGD Ad Network for business owners and promoters",
+          ]
+        : [
+            `One-time unlock for ${cost.toLocaleString()} GGD Credits — no recurring fees`,
+            "Instant access to your unlocked digital resource right after redemption",
+            "Saved permanently in your Redeem Hub Unlocked tab for repeat access",
+            "Full product details and usage instructions previewed up front",
+          ],
+      sales_cta_label: isFree ? "Launch Free Resource" : "Redeem Now",
+      sales_guarantee: isFree
+        ? "Verified free GGD digital product · Instant access with zero friction."
+        : "Instant digital unlock · Permanent access saved to your Redeem Hub account.",
+      sales_badge: badge,
+    };
+  }
+
+  if (redeemType === "data" || redeemType === "airtime") {
+    const badge = app.denomination?.trim() || (redeemType === "data" ? "Mobile Data Bundle" : "Airtime Top-Up");
+    return {
+      sales_headline: title,
+      sales_subheadline:
+        description ||
+        "Review full plan details and redeem directly using your GGD wallet credits.",
+      sales_highlights: [
+        `Requires ${cost.toLocaleString()} GGD Credits from your wallet`,
+        "Instant claim portal link unlocked immediately upon redemption",
+        "Saved to your Redeem Hub history for reference anytime",
+      ],
+      sales_cta_label: isFree ? "Launch Free" : "Redeem Now",
+      sales_guarantee: "Instant Redeem Hub fulfillment · Saved to your account history.",
+      sales_badge: badge,
+    };
+  }
 
   const sales_headline = title.length > 48
     ? title
@@ -271,26 +370,51 @@ export function buildDefaultSalesCopy(
 }
 
 export function enrichMarketingApp(
-  row: MarketingAppRow & Partial<MarketingAppMediaMeta>,
+  row: MarketingAppRow & Partial<MarketingAppMediaMeta> & Partial<RedeemOfferMeta>,
   metaMap: Record<string, MarketingAppMediaMeta> = {},
-  placementsMap: Record<string, string[]> = {}
+  placementsMap: Record<string, string[]> = {},
+  redeemMetaMap: Record<string, RedeemOfferMeta> = {}
 ): EnrichedMarketingApp {
   const meta = metaMap[row.id] || {};
+  const redeemMeta = redeemMetaMap[row.id] || {};
+  const placements = placementsMap[row.id] || ["marketplace", "landing"];
+  const isRedeemPlaced = isRedeemOnlyPlacement(placements);
+
+  const inferredRedeemType: RedeemType =
+    redeemMeta.type ||
+    row.type ||
+    (isRedeemPlaced
+      ? row.title.toLowerCase().includes("airtime")
+        ? "airtime"
+        : "data"
+      : "marketing_app");
+
+  const primaryImage = row.image_url || redeemMeta.reward_logo_url || row.reward_logo_url || null;
+
   const mergedExtra = Array.isArray(meta.extra_images) && meta.extra_images.length > 0
     ? meta.extra_images
     : Array.isArray(row.extra_images)
     ? row.extra_images
     : [];
 
-  const gallery = buildMarketingAppGallery(row.image_url, mergedExtra);
-  const extraOnly = gallery.slice(row.image_url ? 1 : 0);
+  const gallery = buildMarketingAppGallery(primaryImage, mergedExtra);
+  const extraOnly = gallery.slice(primaryImage ? 1 : 0);
 
   const rawYoutube = (meta.youtube_url || row.youtube_url || "").trim();
   const youtubeId = extractYouTubeVideoId(rawYoutube);
   const youtubeEmbed = getYouTubeEmbedUrl(rawYoutube);
   const youtubeThumb = getYouTubeThumbnailUrl(rawYoutube);
 
-  const defaults = buildDefaultSalesCopy(row);
+  const denomination = redeemMeta.denomination || row.denomination || undefined;
+  const instructions = redeemMeta.instructions || row.instructions || undefined;
+  const network = redeemMeta.network || row.network || undefined;
+  const rewardLogoUrl = redeemMeta.reward_logo_url || row.reward_logo_url || row.image_url || null;
+
+  const defaults = buildDefaultSalesCopy({
+    ...row,
+    redeem_type: inferredRedeemType,
+    denomination,
+  });
   const customHighlights =
     meta.sales_highlights && meta.sales_highlights.length > 0
       ? meta.sales_highlights
@@ -300,6 +424,7 @@ export function enrichMarketingApp(
 
   return {
     ...row,
+    image_url: primaryImage,
     is_free: Boolean(row.is_free) || Number(row.credit_cost || 0) <= 0,
     credit_cost: Number(row.credit_cost) || 0,
     extra_images: extraOnly,
@@ -314,7 +439,12 @@ export function enrichMarketingApp(
     sales_cta_label: (meta.sales_cta_label || row.sales_cta_label || "").trim() || defaults.sales_cta_label,
     sales_guarantee: (meta.sales_guarantee || row.sales_guarantee || "").trim() || defaults.sales_guarantee,
     sales_badge: (meta.sales_badge || row.sales_badge || "").trim() || defaults.sales_badge,
-    placements: placementsMap[row.id] || ["marketplace", "landing"],
+    placements,
+    redeem_type: inferredRedeemType,
+    denomination,
+    network,
+    instructions,
+    reward_logo_url: rewardLogoUrl,
   };
 }
 
@@ -335,19 +465,21 @@ export async function fetchMarketingAppsBundle(options: { activeOnly?: boolean }
     appsQuery = appsQuery.eq("is_active", true);
   }
 
-  const [appsRes, placementsRes, mediaMetaRes] = await Promise.all([
+  const [appsRes, placementsRes, mediaMetaRes, redeemMetaRes] = await Promise.all([
     appsQuery,
     supabase.from("app_settings").select("value").eq("key", MARKETING_APPS_PLACEMENTS_KEY).maybeSingle(),
     supabase.from("app_settings").select("value").eq("key", MARKETING_APPS_MEDIA_META_KEY).maybeSingle(),
+    supabase.from("app_settings").select("value").eq("key", REDEEM_META_SETTINGS_KEY).maybeSingle(),
   ]);
 
   const placementsMap = parseMarketingAppsPlacements(placementsRes.data?.value);
   const mediaMetaMap = parseMarketingAppsMediaMeta(mediaMetaRes.data?.value);
+  const redeemMetaMap = parseRedeemOffersMeta(redeemMetaRes.data?.value);
 
   const rawApps = (appsRes.data || []) as MarketingAppRow[];
   const marketingOnly = rawApps
     .filter((app) => !isRedeemOnlyPlacement(placementsMap[app.id]))
-    .map((app) => enrichMarketingApp(app, mediaMetaMap, placementsMap));
+    .map((app) => enrichMarketingApp(app, mediaMetaMap, placementsMap, redeemMetaMap));
 
   return {
     apps: marketingOnly,
@@ -360,36 +492,114 @@ export async function fetchMarketingAppById(id: string): Promise<{
   app: EnrichedMarketingApp | null;
   relatedApps: EnrichedMarketingApp[];
 }> {
-  const { apps } = await fetchMarketingAppsBundle({ activeOnly: false });
-  const target = apps.find((a) => a.id === id) || null;
+  const [appsRes, placementsRes, mediaMetaRes, redeemMetaRes] = await Promise.all([
+    supabase
+      .from("marketing_apps")
+      .select("*")
+      .order("sort_order", { ascending: true })
+      .order("created_at", { ascending: false }),
+    supabase.from("app_settings").select("value").eq("key", MARKETING_APPS_PLACEMENTS_KEY).maybeSingle(),
+    supabase.from("app_settings").select("value").eq("key", MARKETING_APPS_MEDIA_META_KEY).maybeSingle(),
+    supabase.from("app_settings").select("value").eq("key", REDEEM_META_SETTINGS_KEY).maybeSingle(),
+  ]);
+
+  const placementsMap = parseMarketingAppsPlacements(placementsRes.data?.value);
+  const mediaMetaMap = parseMarketingAppsMediaMeta(mediaMetaRes.data?.value);
+  const redeemMetaMap = parseRedeemOffersMeta(redeemMetaRes.data?.value);
+
+  const allEnriched = ((appsRes.data || []) as MarketingAppRow[]).map((row) =>
+    enrichMarketingApp(row, mediaMetaMap, placementsMap, redeemMetaMap)
+  );
+
+  let target = allEnriched.find((a) => a.id === id) || null;
+
   if (!target) {
-    // Fallback direct row lookup in case placements filtered or table fetch returned partial set
+    // Direct row fallback if table list missed it
     const { data: row } = await supabase
       .from("marketing_apps")
       .select("*")
       .eq("id", id)
       .maybeSingle();
 
-    if (!row) {
+    if (row) {
+      target = enrichMarketingApp(row as MarketingAppRow, mediaMetaMap, placementsMap, redeemMetaMap);
+    }
+  }
+
+  if (!target) {
+    // Seed fallback item support (e.g. seed-digital-playbook-ggd)
+    const seedMatch = DEFAULT_REDEEM_OFFERS.find((item) => item.id === id);
+    if (!seedMatch) {
       return { app: null, relatedApps: [] };
     }
 
-    const [placementsRes, mediaMetaRes] = await Promise.all([
-      supabase.from("app_settings").select("value").eq("key", MARKETING_APPS_PLACEMENTS_KEY).maybeSingle(),
-      supabase.from("app_settings").select("value").eq("key", MARKETING_APPS_MEDIA_META_KEY).maybeSingle(),
-    ]);
+    target = enrichMarketingApp(
+      {
+        id: seedMatch.id,
+        title: seedMatch.title,
+        description: seedMatch.description,
+        app_link: seedMatch.app_link,
+        image_url: seedMatch.image_url || null,
+        is_free: Boolean(seedMatch.is_free) || seedMatch.credit_cost <= 0,
+        credit_cost: seedMatch.credit_cost,
+        sort_order: seedMatch.sort_order,
+        is_active: seedMatch.is_active,
+        created_at: seedMatch.created_at,
+        type: seedMatch.type,
+        network: seedMatch.network,
+        denomination: seedMatch.denomination,
+        instructions: seedMatch.instructions,
+        reward_logo_url: seedMatch.reward_logo_url,
+      },
+      mediaMetaMap,
+      { [seedMatch.id]: ["airtime_data_redeem"] },
+      redeemMetaMap
+    );
 
-    const placementsMap = parseMarketingAppsPlacements(placementsRes.data?.value);
-    const mediaMetaMap = parseMarketingAppsMediaMeta(mediaMetaRes.data?.value);
+    const seedRelated = DEFAULT_REDEEM_OFFERS.filter(
+      (item) => item.id !== id && item.type === seedMatch.type && item.type !== "airtime"
+    )
+      .slice(0, 3)
+      .map((item) =>
+        enrichMarketingApp(
+          {
+            id: item.id,
+            title: item.title,
+            description: item.description,
+            app_link: item.app_link,
+            image_url: item.image_url || null,
+            is_free: Boolean(item.is_free) || item.credit_cost <= 0,
+            credit_cost: item.credit_cost,
+            sort_order: item.sort_order,
+            is_active: item.is_active,
+            type: item.type,
+            network: item.network,
+            denomination: item.denomination,
+            instructions: item.instructions,
+          },
+          mediaMetaMap,
+          { [item.id]: ["airtime_data_redeem"] },
+          redeemMetaMap
+        )
+      );
+
     return {
-      app: enrichMarketingApp(row as MarketingAppRow, mediaMetaMap, placementsMap),
-      relatedApps: apps.filter((a) => a.id !== id && a.is_active !== false).slice(0, 3),
+      app: target,
+      relatedApps: seedRelated.length > 0
+        ? seedRelated
+        : allEnriched.filter((a) => a.id !== id && a.is_active !== false).slice(0, 3),
     };
   }
 
-  const relatedApps = apps
-    .filter((a) => a.id !== id && a.is_active !== false)
-    .slice(0, 3);
+  const sameCategoryRelated = allEnriched.filter(
+    (a) => a.id !== id && a.is_active !== false && a.redeem_type === target!.redeem_type
+  );
+
+  const fallbackRelated = allEnriched.filter(
+    (a) => a.id !== id && a.is_active !== false && a.redeem_type !== "airtime"
+  );
+
+  const relatedApps = (sameCategoryRelated.length > 0 ? sameCategoryRelated : fallbackRelated).slice(0, 3);
 
   return { app: target, relatedApps };
 }

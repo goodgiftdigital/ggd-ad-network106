@@ -41,13 +41,16 @@ import AdDisplayPreview from '@/components/AdDisplayPreview';
 import {
   EnrichedMarketingApp,
   fetchMarketingAppById,
-  getMarketingAppPath,
+  getRedeemItemPath,
   splitHeadlineEmphasis,
 } from '@/lib/marketingApps';
 import {
+  GGD_CREDITS_UPDATED_EVENT,
   getUserRedeemedOfferIds,
+  NetworkProvider,
   redeemOfferWithCredits,
 } from '@/services/redeemMarketplaceService';
+import { calculateRedeemProgress, formatCreditNumber } from '@/lib/redeemProgress';
 import { playRedeemSound } from '@/utils/redeemSound';
 
 const MarketingAppDetailPage: React.FC = () => {
@@ -77,6 +80,17 @@ const MarketingAppDetailPage: React.FC = () => {
       loadPageData(id);
     }
   }, [id]);
+
+  useEffect(() => {
+    const handleCreditsEvent = (event: Event) => {
+      const detail = (event as CustomEvent<{ credits?: number }>)?.detail;
+      if (typeof detail?.credits === 'number' && Number.isFinite(detail.credits)) {
+        setCredits(detail.credits);
+      }
+    };
+    window.addEventListener(GGD_CREDITS_UPDATED_EVENT, handleCreditsEvent);
+    return () => window.removeEventListener(GGD_CREDITS_UPDATED_EVENT, handleCreditsEvent);
+  }, []);
 
   const loadPageData = async (appId: string) => {
     setLoading(true);
@@ -108,7 +122,7 @@ const MarketingAppDetailPage: React.FC = () => {
         }
       }
     } catch (err) {
-      console.error('Error loading marketing app sales page:', err);
+      console.error('Error loading item detail page:', err);
     } finally {
       setLoading(false);
     }
@@ -116,7 +130,7 @@ const MarketingAppDetailPage: React.FC = () => {
 
   const goBack = () => {
     if (window.history.length > 1) navigate(-1);
-    else navigate('/marketplace');
+    else navigate(app?.redeem_type && app.redeem_type !== 'marketing_app' ? '/redeem' : '/marketplace');
   };
 
   const sharePage = async () => {
@@ -145,11 +159,11 @@ const MarketingAppDetailPage: React.FC = () => {
   const handlePrimaryAction = async () => {
     if (!app) return;
 
-    const isFree = Boolean(app.is_free) || Number(app.credit_cost || 0) <= 0;
+    const itemProgress = calculateRedeemProgress(app.credit_cost, credits, { isFree: app.is_free });
     const isUnlocked = redeemedIds.includes(app.id);
 
-    if (isFree || isUnlocked) {
-      if (isFree && currentUser && !isUnlocked) {
+    if (itemProgress.isFree || isUnlocked) {
+      if (itemProgress.isFree && currentUser && !isUnlocked) {
         try {
           await redeemOfferWithCredits(currentUser.id, {
             id: app.id,
@@ -161,9 +175,9 @@ const MarketingAppDetailPage: React.FC = () => {
             is_free: true,
             is_active: true,
             sort_order: Number(app.sort_order) || 0,
-            type: 'marketing_app',
-            network: 'all',
-            denomination: app.sales_badge,
+            type: app.redeem_type || 'marketing_app',
+            network: (app.network as NetworkProvider) || 'all',
+            denomination: app.denomination || app.sales_badge,
           });
           setRedeemedIds((prev) => Array.from(new Set([...prev, app.id])));
         } catch {}
@@ -173,14 +187,15 @@ const MarketingAppDetailPage: React.FC = () => {
     }
 
     if (!currentUser) {
-      toast.info('Please sign in to unlock this marketing app with your wallet credits.');
+      toast.info('Sign in to redeem this item with your GGD wallet credits.');
       navigate('/?auth=signin');
       return;
     }
 
-    const cost = Number(app.credit_cost) || 0;
-    if (credits < cost) {
-      toast.error(`You need ${cost} credits to unlock. Current balance: ${credits} credits.`);
+    if (!itemProgress.canRedeem) {
+      toast.info(
+        `You need ${formatCreditNumber(itemProgress.remainingCredits)} more credits to redeem "${app.title}" (${itemProgress.statusText}).`
+      );
       return;
     }
 
@@ -202,19 +217,19 @@ const MarketingAppDetailPage: React.FC = () => {
         is_free: false,
         is_active: true,
         sort_order: Number(app.sort_order) || 0,
-        type: 'marketing_app',
-        network: 'all',
-        denomination: app.sales_badge,
+        type: app.redeem_type || 'marketing_app',
+        network: (app.network as NetworkProvider) || 'all',
+        denomination: app.denomination || app.sales_badge,
       });
 
       setCredits(res.remainingCredits);
       setRedeemedIds((prev) => Array.from(new Set([...prev, app.id])));
       setIsConfirmOpen(false);
       playRedeemSound?.();
-      toast.success(`${app.title} unlocked! Launching your app now.`);
+      toast.success(`${app.title} unlocked! Launching your access link now.`);
       openExternalTool(res.appLink);
     } catch (err: any) {
-      toast.error(err?.message || 'Unable to unlock this marketing app');
+      toast.error(err?.message || 'Unable to unlock this item');
     } finally {
       setUnlocking(false);
     }
@@ -225,7 +240,7 @@ const MarketingAppDetailPage: React.FC = () => {
       <div className="min-h-screen flex items-center justify-center bg-background">
         <div className="text-center space-y-3">
           <Loader2 className="h-8 w-8 animate-spin text-orange-500 mx-auto" />
-          <p className="text-xs text-muted-foreground font-medium">Loading app showcase...</p>
+          <p className="text-xs text-muted-foreground font-medium">Loading full product details...</p>
         </div>
       </div>
     );
@@ -235,12 +250,12 @@ const MarketingAppDetailPage: React.FC = () => {
     return (
       <div className="min-h-screen flex flex-col items-center justify-center gap-3 p-4 text-center bg-background">
         <Sparkles className="h-12 w-12 text-muted-foreground/40" />
-        <h2 className="text-lg font-black text-foreground">Marketing App Not Found</h2>
+        <h2 className="text-lg font-black text-foreground">Item Not Found</h2>
         <p className="text-xs text-muted-foreground max-w-sm">
-          This marketing application is currently unavailable or has been removed from the marketplace.
+          This digital product or tool is currently unavailable or has been removed.
         </p>
         <Button onClick={goBack} variant="outline" className="rounded-xl">
-          <ArrowLeft className="h-4 w-4 mr-2" /> Return to Marketplace
+          <ArrowLeft className="h-4 w-4 mr-2" /> Return to Redeem Hub
         </Button>
       </div>
     );
@@ -249,34 +264,48 @@ const MarketingAppDetailPage: React.FC = () => {
   const gallery = app.gallery_images;
   const hasGallery = gallery.length > 0;
   const hasVideo = Boolean(app.youtube_embed_url);
-  const isFree = Boolean(app.is_free) || Number(app.credit_cost || 0) <= 0;
-  const cost = Number(app.credit_cost) || 0;
+  const progress = calculateRedeemProgress(app.credit_cost, credits, { isFree: app.is_free });
+  const isFree = progress.isFree;
+  const cost = progress.normalizedCost;
   const isUnlocked = redeemedIds.includes(app.id);
-  const canAfford = isFree || isUnlocked || (currentUser && credits >= cost);
-  const shortage = currentUser && !isFree && !isUnlocked ? Math.max(0, cost - credits) : 0;
+  const canAfford = isFree || isUnlocked || (Boolean(currentUser) && progress.canRedeem);
+
+  const isDigitalProduct = app.redeem_type === 'digital_product';
+  const isRedeemHubItem = isDigitalProduct || app.redeem_type === 'data' || app.redeem_type === 'airtime';
+  const parentCatalogPath = isRedeemHubItem ? '/redeem' : '/marketplace';
+  const parentCatalogLabel = isRedeemHubItem ? 'Redeem Hub' : 'Marketing Apps';
+  const categoryLabel = isDigitalProduct
+    ? 'Digital Product'
+    : app.redeem_type === 'data'
+    ? 'Data Bundle'
+    : app.redeem_type === 'airtime'
+    ? 'Airtime Top-Up'
+    : 'Marketing App';
 
   const { prefix: headlinePrefix, accent: headlineAccent } = splitHeadlineEmphasis(app.sales_headline);
   const heroImage = app.image_url || app.youtube_thumbnail_url || undefined;
 
   const primaryCtaText = isUnlocked
-    ? 'Open Unlocked App Now'
+    ? isDigitalProduct
+      ? 'Open Unlocked Product'
+      : 'Open Unlocked App Now'
     : isFree
-    ? app.sales_cta_label || 'Launch Free App Now'
-    : currentUser
-    ? app.sales_cta_label || `Unlock Instant Access — ${cost.toLocaleString()} Credits`
-    : `Sign In to Unlock (${cost.toLocaleString()} Credits)`;
+    ? progress.buttonLabel
+    : !currentUser
+    ? `Sign In to Redeem (${cost.toLocaleString()} Credits)`
+    : progress.buttonLabel;
 
   return (
     <div className="min-h-screen bg-gradient-to-b from-orange-500/[0.04] via-background to-background pb-28 md:pb-16">
       <MetaTags
         type="product"
-        title={`${app.title} — ${app.sales_badge} | GGD Marketing Apps`}
-        description={app.sales_subheadline || app.description || `Explore ${app.title} on GGD Ad Network.`}
+        title={`${app.title} — ${app.sales_badge} | ${parentCatalogLabel}`}
+        description={app.sales_subheadline || app.description || `Explore full details for ${app.title} on GGD Ad Network.`}
         imageUrl={heroImage}
         badge={app.sales_badge}
         jsonLd={{
           '@context': 'https://schema.org',
-          '@type': 'SoftwareApplication',
+          '@type': isDigitalProduct ? 'Product' : 'SoftwareApplication',
           name: app.title,
           applicationCategory: 'BusinessApplication',
           description: app.sales_subheadline || app.description || undefined,
@@ -299,8 +328,8 @@ const MarketingAppDetailPage: React.FC = () => {
             </Button>
             <div className="h-4 w-[1px] bg-border hidden sm:block" />
             <nav className="hidden sm:flex items-center gap-1.5 text-xs text-muted-foreground truncate">
-              <Link to="/marketplace" className="hover:text-foreground transition-colors">
-                Marketing Apps
+              <Link to={parentCatalogPath} className="hover:text-foreground transition-colors">
+                {parentCatalogLabel}
               </Link>
               <ChevronRight className="h-3 w-3 shrink-0" />
               <span className="text-foreground font-bold truncate max-w-[240px]">{app.title}</span>
@@ -317,10 +346,10 @@ const MarketingAppDetailPage: React.FC = () => {
                 description: app.sales_subheadline,
                 imageUrl: heroImage,
                 price: isFree ? 0 : cost,
-                category: 'Marketing App',
+                category: categoryLabel,
                 verified: true,
-                linkUrl: getMarketingAppPath(app.id),
-                businessName: 'Goodgift Digital Marketing Apps',
+                linkUrl: getRedeemItemPath(app.id, app.redeem_type),
+                businessName: 'Goodgift Digital Hub',
               }}
               variant="outline"
               size="sm"
@@ -550,51 +579,89 @@ const MarketingAppDetailPage: React.FC = () => {
                   </ul>
                 )}
 
-                {/* Primary Conversion CTA */}
-                <div className="space-y-2.5 pt-1">
-                  {shortage > 0 ? (
-                    <div className="space-y-2.5 p-3.5 rounded-2xl bg-amber-500/10 border border-amber-500/30">
-                      <p className="text-xs font-bold text-foreground tabular-nums">
-                        You need <span className="text-orange-600 dark:text-orange-400">{shortage.toLocaleString()} more credits</span> to unlock this app.
-                      </p>
-                      <div className="grid grid-cols-2 gap-2">
-                        <Button
-                          type="button"
-                          onClick={() => navigate('/wallet')}
-                          className="h-10 rounded-xl bg-gradient-to-r from-orange-500 to-red-600 text-white text-xs font-bold"
+                {/* Primary Conversion CTA & Live Redemption Progress */}
+                <div className="space-y-3 pt-1">
+                  {!isUnlocked && !isFree && currentUser && (
+                    <div className="space-y-1.5 p-3 rounded-2xl bg-muted/40 border border-border/70">
+                      <div className="flex items-center justify-between gap-2 text-xs">
+                        <span
+                          className={`font-bold tabular-nums ${
+                            progress.canRedeem ? 'text-emerald-600 dark:text-emerald-400' : 'text-foreground'
+                          }`}
                         >
-                          Fund Wallet
-                        </Button>
-                        <Button
-                          type="button"
-                          variant="outline"
-                          onClick={() => navigate('/tasks')}
-                          className="h-10 rounded-xl text-xs font-bold"
+                          {progress.statusText}
+                        </span>
+                        <span
+                          className={`font-black tabular-nums ${
+                            progress.canRedeem ? 'text-emerald-600 dark:text-emerald-400' : 'text-orange-600 dark:text-orange-400'
+                          }`}
                         >
-                          Earn Credits
-                        </Button>
+                          {progress.progressPercent}%
+                        </span>
                       </div>
-                    </div>
-                  ) : (
-                    <Button
-                      type="button"
-                      onClick={handlePrimaryAction}
-                      className={`w-full h-13 py-3.5 rounded-2xl text-sm sm:text-base font-black text-white shadow-lg transition-all gap-2 cursor-pointer ${
-                        isUnlocked || isFree
-                          ? 'bg-gradient-to-r from-emerald-600 via-emerald-500 to-teal-600 hover:from-emerald-700 hover:to-teal-700'
-                          : 'bg-gradient-to-r from-orange-500 via-amber-500 to-red-600 hover:from-orange-600 hover:to-red-700'
-                      }`}
-                    >
-                      {isUnlocked ? (
-                        <ExternalLink className="h-5 w-5" />
-                      ) : isFree ? (
-                        <Gift className="h-5 w-5" />
-                      ) : (
-                        <Zap className="h-5 w-5" />
+                      <div
+                        role="progressbar"
+                        aria-label={`${app.title} redemption progress`}
+                        aria-valuemin={0}
+                        aria-valuemax={100}
+                        aria-valuenow={progress.progressPercent}
+                        className="h-2 w-full rounded-full bg-muted overflow-hidden border border-border/40"
+                      >
+                        <div
+                          className="h-full rounded-full bg-gradient-to-r from-[#e67e22] via-orange-500 to-amber-500 transition-[width] duration-500 ease-out"
+                          style={{ width: `${progress.progressPercent}%` }}
+                        />
+                      </div>
+                      {progress.shortageText && (
+                        <p className="text-[11px] font-semibold text-orange-600 dark:text-orange-400 tabular-nums">
+                          {progress.shortageText}
+                        </p>
                       )}
-                      <span>{primaryCtaText}</span>
-                      <ArrowRight className="h-4 w-4 ml-1" />
-                    </Button>
+                    </div>
+                  )}
+
+                  <Button
+                    type="button"
+                    onClick={handlePrimaryAction}
+                    className={`w-full h-12 py-3 rounded-2xl text-sm sm:text-base font-black shadow-md transition-all gap-2 cursor-pointer ${
+                      isUnlocked || isFree
+                        ? 'bg-gradient-to-r from-emerald-600 via-emerald-500 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white'
+                        : !currentUser || progress.canRedeem
+                        ? 'bg-gradient-to-r from-[#e67e22] via-orange-500 to-amber-500 hover:from-orange-600 hover:to-amber-600 text-white'
+                        : 'bg-orange-500/12 hover:bg-orange-500/20 text-orange-700 dark:text-orange-300 border border-orange-500/45'
+                    }`}
+                  >
+                    {isUnlocked ? (
+                      <ExternalLink className="h-5 w-5" />
+                    ) : isFree ? (
+                      <Gift className="h-5 w-5" />
+                    ) : currentUser && !progress.canRedeem ? (
+                      <Coins className="h-5 w-5" />
+                    ) : (
+                      <Zap className="h-5 w-5" />
+                    )}
+                    <span>{primaryCtaText}</span>
+                    <ArrowRight className="h-4 w-4 ml-1" />
+                  </Button>
+
+                  {!isUnlocked && !isFree && currentUser && !progress.canRedeem && (
+                    <div className="grid grid-cols-2 gap-2">
+                      <Button
+                        type="button"
+                        onClick={() => navigate('/wallet')}
+                        className="h-10 rounded-xl bg-gradient-to-r from-orange-500 to-red-600 text-white text-xs font-bold"
+                      >
+                        Fund Wallet
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        onClick={() => navigate('/tasks')}
+                        className="h-10 rounded-xl text-xs font-bold"
+                      >
+                        Earn Credits
+                      </Button>
+                    </div>
                   )}
 
                   <div className="grid grid-cols-2 gap-2">
@@ -624,11 +691,11 @@ const MarketingAppDetailPage: React.FC = () => {
                       <Button
                         type="button"
                         variant="outline"
-                        onClick={() => navigate('/marketplace')}
+                        onClick={() => navigate(parentCatalogPath)}
                         className="h-10 rounded-xl text-xs font-bold gap-1.5"
                       >
                         <Layers className="h-3.5 w-3.5 text-orange-500" />
-                        <span>All Apps</span>
+                        <span>All {parentCatalogLabel}</span>
                       </Button>
                     )}
                   </div>
@@ -676,16 +743,18 @@ const MarketingAppDetailPage: React.FC = () => {
           </section>
         )}
 
-        {/* DECORATED SALES STORY & WHY THIS STANDS OUT */}
+        {/* FULL PRODUCT DETAILS & WHAT'S INCLUDED (Always visible prior to redemption) */}
         <section className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
           <Card className="lg:col-span-7 rounded-3xl border border-border/80 shadow-sm bg-card overflow-hidden">
             <CardContent className="p-6 sm:p-8 space-y-5">
               <div className="space-y-2">
                 <p className="text-xs font-extrabold uppercase tracking-[0.14em] text-orange-600 dark:text-orange-400">
-                  Inside the App
+                  {isDigitalProduct ? 'Full Digital Product Details' : isRedeemHubItem ? 'Full Plan Details' : 'Inside the App'}
                 </p>
                 <h2 className="text-xl sm:text-2xl font-black text-foreground tracking-tight [text-wrap:balance]">
-                  Built to Make {app.title} Your Unfair Growth Advantage
+                  {isDigitalProduct
+                    ? `Everything Included in ${app.title}`
+                    : `Built to Make ${app.title} Your Unfair Growth Advantage`}
                 </h2>
               </div>
 
@@ -698,6 +767,17 @@ const MarketingAppDetailPage: React.FC = () => {
               {app.description && (
                 <div className="text-sm sm:text-[15px] text-muted-foreground leading-relaxed whitespace-pre-line">
                   {app.description}
+                </div>
+              )}
+
+              {app.instructions && (
+                <div className="p-4 rounded-2xl bg-muted/40 border border-border/70 space-y-1.5">
+                  <p className="text-xs font-extrabold uppercase tracking-wider text-foreground">
+                    How Delivery &amp; Access Works
+                  </p>
+                  <p className="text-xs sm:text-sm text-muted-foreground leading-relaxed whitespace-pre-line">
+                    {app.instructions}
+                  </p>
                 </div>
               )}
             </CardContent>
@@ -811,18 +891,18 @@ const MarketingAppDetailPage: React.FC = () => {
           </div>
         </section>
 
-        {/* MORE MARKETING APPS */}
+        {/* MORE ITEMS */}
         {relatedApps.length > 0 && (
           <section className="space-y-4 pt-2">
             <div className="flex items-center justify-between gap-2">
               <h2 className="text-base sm:text-lg font-black text-foreground">
-                Explore More Growth &amp; Marketing Apps
+                {isDigitalProduct ? 'Explore More Digital Products' : 'Explore More Growth & Marketing Apps'}
               </h2>
               <Link
-                to="/marketplace"
+                to={parentCatalogPath}
                 className="text-xs font-bold text-orange-600 dark:text-orange-400 hover:underline"
               >
-                View All Apps →
+                View All →
               </Link>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
@@ -830,7 +910,7 @@ const MarketingAppDetailPage: React.FC = () => {
                 <button
                   key={other.id}
                   type="button"
-                  onClick={() => navigate(getMarketingAppPath(other.id))}
+                  onClick={() => navigate(getRedeemItemPath(other.id, other.redeem_type))}
                   className="text-left rounded-2xl overflow-hidden bg-card border border-border/80 hover:border-orange-500/60 hover:shadow-md transition-all group cursor-pointer flex flex-col justify-between"
                 >
                   <div>
@@ -871,7 +951,7 @@ const MarketingAppDetailPage: React.FC = () => {
                     <span className={other.is_free ? 'text-emerald-600 dark:text-emerald-400' : 'text-foreground tabular-nums'}>
                       {other.is_free ? 'FREE' : `${other.credit_cost} Credits`}
                     </span>
-                    <span className="text-orange-600 dark:text-orange-400">Open Sales Page →</span>
+                    <span className="text-orange-600 dark:text-orange-400">View Full Details →</span>
                   </div>
                 </button>
               ))}
@@ -896,19 +976,21 @@ const MarketingAppDetailPage: React.FC = () => {
               {app.title}
             </p>
             <p className="text-sm font-black text-foreground tabular-nums">
-              {isUnlocked ? 'Unlocked' : isFree ? 'FREE TOOL' : `${cost.toLocaleString()} Credits`}
+              {isUnlocked ? 'Unlocked' : isFree ? 'FREE ACCESS' : `${cost.toLocaleString()} Credits`}
             </p>
           </div>
           <Button
             type="button"
             onClick={handlePrimaryAction}
-            className={`h-11 px-5 rounded-xl font-black text-xs text-white shadow-md shrink-0 ${
+            className={`min-h-[44px] px-4 rounded-xl font-black text-xs shadow-md shrink-0 ${
               isUnlocked || isFree
-                ? 'bg-emerald-600 hover:bg-emerald-700'
-                : 'bg-gradient-to-r from-orange-500 to-red-600 hover:from-orange-600 hover:to-red-700'
+                ? 'bg-emerald-600 hover:bg-emerald-700 text-white'
+                : !currentUser || progress.canRedeem
+                ? 'bg-gradient-to-r from-[#e67e22] via-orange-500 to-amber-500 hover:from-orange-600 hover:to-amber-600 text-white'
+                : 'bg-orange-500/15 hover:bg-orange-500/25 text-orange-700 dark:text-orange-300 border border-orange-500/45'
             }`}
           >
-            {isUnlocked ? 'Open App' : isFree ? 'Launch Free' : `Unlock · ${cost} cr`}
+            {isUnlocked ? 'Open Item' : isFree ? 'Launch Free' : !currentUser ? 'Sign In' : progress.buttonLabel}
           </Button>
         </div>
       </div>
@@ -919,7 +1001,7 @@ const MarketingAppDetailPage: React.FC = () => {
           <DialogHeader>
             <DialogTitle className="text-base font-black flex items-center gap-2">
               <Coins className="h-4 w-4 text-orange-500" />
-              Confirm App Unlock
+              Confirm Credit Redemption
             </DialogTitle>
             <DialogDescription className="text-xs">
               Unlock permanent access to <strong>{app.title}</strong> using your GGD credit balance.

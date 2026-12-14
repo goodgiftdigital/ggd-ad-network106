@@ -68,6 +68,18 @@ vi.mock('@/components/RedeemFallingAnimation', () => ({
     isOpen ? <div data-testid="redeem-success-modal">Unlocked {offer?.title}</div> : null,
 }));
 
+vi.mock('@/components/MetaTags', () => ({
+  default: () => null,
+}));
+
+vi.mock('@/components/AdDisplayPreview', () => ({
+  default: () => <div data-testid="ad-display-preview" />,
+}));
+
+vi.mock('@/components/favorites/FavoriteButton', () => ({
+  FavoriteButton: () => <button type="button">Save</button>,
+}));
+
 vi.mock('@/integrations/supabase/client', () => {
   mockFrom.mockImplementation((table: string) => {
     if (table === 'marketing_apps') {
@@ -490,3 +502,77 @@ describe('redeemOfferWithCredits security & duplicate validation', () => {
     expect(mockOffers.updateSpy).toHaveBeenCalledTimes(1);
   });
 });
+
+import { Route, Routes } from 'react-router-dom';
+import MarketingAppDetailPage from '@/pages/MarketingAppDetailPage';
+import { getRedeemItemPath } from '@/lib/marketingApps';
+
+describe('Digital Product full detail page access prior to redemption', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    safeStorage.clear();
+    window.scrollTo = vi.fn();
+    seedCatalog();
+    mockOffers.current[1].description =
+      'Full untruncated playbook manual covering WhatsApp broadcast scripts, neighborhood flyer hooks, and conversion checklists.';
+    mockOffers.redeemedIds = [];
+    mockOffers.profileCredits = 320;
+    mockGetUser.mockResolvedValue({ data: { user: { id: 'user-1', email: 'member@ggd.test' } } });
+  });
+
+  it('routes digital_product, data, and marketing_app items to their detail paths', () => {
+    expect(getRedeemItemPath(OFFER_DIGITAL_UUID, 'digital_product')).toBe(`/digital-product/${OFFER_DIGITAL_UUID}`);
+    expect(getRedeemItemPath(OFFER_DATA_UUID, 'data')).toBe(`/redeem-item/${OFFER_DATA_UUID}`);
+    expect(getRedeemItemPath(OFFER_APP_UUID, 'marketing_app')).toBe(`/marketing-app/${OFFER_APP_UUID}`);
+  });
+
+  it('opens the full Digital Product information page before redemption even when credits are insufficient', async () => {
+    render(
+      <MemoryRouter initialEntries={['/redeem']}>
+        <Routes>
+          <Route
+            path="/redeem"
+            element={<CreditRedeemAirtime currentCredits={320} />}
+          />
+          <Route
+            path="/digital-product/:id"
+            element={<MarketingAppDetailPage />}
+          />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    const viewDetailsButtons = await screen.findAllByRole('button', { name: /View Full Details/i });
+    expect(viewDetailsButtons.length).toBeGreaterThanOrEqual(3);
+
+    // Click View Full Details on the unredeemed Digital Product card (2nd card in catalog)
+    fireEvent.click(viewDetailsButtons[1]);
+
+    // Full information page loads with complete description, highlights, and progress without requiring redemption
+    expect(await screen.findByText('Full Digital Product Details')).toBeInTheDocument();
+    expect(
+      screen.getAllByText(/Full untruncated playbook manual covering WhatsApp broadcast scripts/i).length
+    ).toBeGreaterThanOrEqual(1);
+    expect(screen.getByText('320 / 500 credits')).toBeInTheDocument();
+    expect(screen.getByText('180 more credits needed')).toBeInTheDocument();
+    expect(screen.getAllByRole('button', { name: /180 Credits Remaining/i }).length).toBeGreaterThanOrEqual(1);
+    expect(mockOffers.updateSpy).not.toHaveBeenCalled();
+  });
+
+  it('displays full details for seed fallback digital products before redemption', async () => {
+    render(
+      <MemoryRouter initialEntries={['/digital-product/seed-digital-playbook-ggd']}>
+        <Routes>
+          <Route path="/digital-product/:id" element={<MarketingAppDetailPage />} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    expect(await screen.findByText('Full Digital Product Details')).toBeInTheDocument();
+    expect(screen.getAllByText('Local Growth Playbook & Guide').length).toBeGreaterThanOrEqual(1);
+    expect(
+      screen.getByText('Click Launch to open your unlocked growth playbook and onboarding guide.')
+    ).toBeInTheDocument();
+  });
+});
+

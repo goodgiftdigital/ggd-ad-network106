@@ -1,7 +1,7 @@
 import type express from 'express';
 import path from 'path';
 import fs from 'fs';
-import { GoogleGenAI, Modality } from '@google/genai';
+import { GoogleGenAI } from '@google/genai';
 import { handleVixoraApiRequest } from '../../lib/vixoraServerHandler';
 import { 
   getJob, 

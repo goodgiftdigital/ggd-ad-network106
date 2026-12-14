@@ -178,8 +178,8 @@ const MarketingAppsMarketplace: React.FC<MarketingAppsMarketplaceProps> = ({
     return null;
   }
 
-  const headingText = title || (pagePlacement === 'marketplace' ? 'Marketing Apps & Growth Tools' : 'Featured Growth & Marketing Apps');
-  const subText = subtitle || (pagePlacement === 'marketplace' ? 'AI-powered commercial tools, WhatsApp link shorteners, and marketing apps to accelerate your business growth' : 'Accelerate your commercial reach with verified marketing tools and applications');
+  const headingText = title || (pagePlacement === 'marketplace' ? 'Digital Products' : 'Featured Digital Products');
+  const subText = subtitle || (pagePlacement === 'marketplace' ? 'Discover digital tools, apps, software and resources to support your business growth' : 'Explore digital products and useful resources for your business');
 
   return (
     <div className="space-y-4">
@@ -212,7 +212,7 @@ const MarketingAppsMarketplace: React.FC<MarketingAppsMarketplaceProps> = ({
             }`}
           >
             <Grid className="h-3.5 w-3.5" />
-            <span>Marketing Apps ({apps.length})</span>
+            <span>Digital Products ({apps.length})</span>
           </button>
           <button
             onClick={() => setActiveMarketTab('naija_script')}
@@ -525,7 +525,7 @@ const MarketingAppsMarketplace: React.FC<MarketingAppsMarketplaceProps> = ({
           {apps.length === 0 && pagePlacement === 'marketplace' && (
             <div className="text-center py-16 border-2 border-dashed rounded-2xl">
               <Sparkles className="h-10 w-10 text-muted-foreground/40 mx-auto mb-2" />
-              <p className="text-sm font-bold text-foreground">No Marketing Apps Published Yet</p>
+              <p className="text-sm font-bold text-foreground">No Digital Products Published Yet</p>
               <p className="text-xs text-muted-foreground mt-1">Check back soon for new AI and promotional applications.</p>
             </div>
           )}

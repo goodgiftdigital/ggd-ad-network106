@@ -35,7 +35,9 @@ import {
   Calendar,
   Search,
   ChevronRight,
-  FileCheck
+  FileCheck,
+  PanelLeftClose,
+  PanelLeftOpen
 } from "lucide-react";
 import ProductPhotoViewerModal from '@/components/ProductPhotoViewerModal';
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -116,6 +118,7 @@ const SyndicateDashboard: React.FC<SyndicateDashboardProps> = ({ onNavigate }) =
   // Active Navigation Section ('campaigns' | 'submissions' | 'team-chat' | 'wallet' | 'profile' | 'guide')
   const [activeSection, setActiveSection] = useState<string>('campaigns');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [desktopNavCollapsed, setDesktopNavCollapsed] = useState(false);
   
   // Submissions filter: 'all' | 'submitted' | 'completed' | 'rejected'
   const [submissionsFilter, setSubmissionsFilter] = useState<'all' | 'submitted' | 'completed' | 'rejected'>('all');
@@ -551,38 +554,46 @@ const SyndicateDashboard: React.FC<SyndicateDashboardProps> = ({ onNavigate }) =
   const allNavItems = navGroups.flatMap(g => g.items);
   const activeNavItem = allNavItems.find(n => n.id === activeSection) || allNavItems[0];
 
-  const renderNavItem = (item: NavItem, isMobile = false) => {
+  const renderNavItem = (item: NavItem, isMobile = false, collapsed = false) => {
     const active = activeSection === item.id;
     const Icon = item.icon;
 
     return (
       <button
         key={item.id}
+        type="button"
+        title={collapsed ? `${item.label} — ${item.sublabel}` : undefined}
         onClick={() => {
           setActiveSection(item.id);
           if (isMobile) setMobileMenuOpen(false);
         }}
-        className={`group relative flex w-full items-center gap-3 overflow-hidden rounded-2xl px-3 py-2.5 text-left transition-all duration-200 cursor-pointer ${
+        className={`group relative flex items-center overflow-hidden rounded-2xl transition-all duration-200 cursor-pointer ${
+          collapsed ? 'h-11 w-11 mx-auto justify-center p-0' : 'w-full gap-3 px-3 py-2.5 text-left'
+        } ${
           active
-            ? `bg-gradient-to-r ${item.gradient} text-white shadow-[0_8px_18px_-4px_rgba(0,0,0,0.35),inset_0_1px_1px_rgba(255,255,255,0.4)] scale-[1.02] border border-white/20`
+            ? collapsed
+              ? `bg-gradient-to-br ${item.gradient} text-white shadow-[0_6px_14px_-4px_rgba(0,0,0,0.35)] ring-2 ring-purple-500/40`
+              : `bg-gradient-to-r ${item.gradient} text-white shadow-[0_8px_18px_-4px_rgba(0,0,0,0.35),inset_0_1px_1px_rgba(255,255,255,0.4)] scale-[1.02] border border-white/20`
             : 'text-foreground/80 hover:bg-muted/80 hover:text-foreground hover:shadow-xs'
         }`}
       >
         <span className={`relative inline-grid place-items-center h-9 w-9 rounded-xl bg-gradient-to-br ${item.gradient} flex-shrink-0 shadow-[0_4px_10px_-2px_rgba(0,0,0,0.3),inset_0_1px_0_rgba(255,255,255,0.5),inset_0_-2px_4px_rgba(0,0,0,0.2)] ${
-          active ? 'ring-2 ring-white/70 scale-105' : 'group-hover:scale-105 transition-transform'
+          active ? (collapsed ? '' : 'ring-2 ring-white/70 scale-105') : 'group-hover:scale-105 transition-transform'
         }`}>
           <span className="absolute inset-x-1 top-0.5 h-2 rounded-full bg-white/40 blur-[1.5px]" />
           <Icon className="h-4.5 w-4.5 text-white relative drop-shadow-[0_1px_2px_rgba(0,0,0,0.4)]" strokeWidth={2.4} />
         </span>
-        <span className="min-w-0 flex-1">
-          <span className={`block truncate text-xs font-black leading-tight ${active ? 'text-white drop-shadow-xs' : 'text-foreground'}`}>
-            {item.label}
+        {!collapsed && (
+          <span className="min-w-0 flex-1">
+            <span className={`block truncate text-xs font-black leading-tight ${active ? 'text-white drop-shadow-xs' : 'text-foreground'}`}>
+              {item.label}
+            </span>
+            <span className={`block truncate text-[10px] font-medium ${active ? 'text-white/85' : 'text-muted-foreground'}`}>
+              {item.sublabel}
+            </span>
           </span>
-          <span className={`block truncate text-[10px] font-medium ${active ? 'text-white/85' : 'text-muted-foreground'}`}>
-            {item.sublabel}
-          </span>
-        </span>
-        {item.badge !== undefined && item.badge !== null && (
+        )}
+        {!collapsed && item.badge !== undefined && item.badge !== null && (
           <Badge className={`text-[9px] font-black px-2 py-0.5 rounded-full shrink-0 ${
             active ? 'bg-white/25 text-white border border-white/30' : 'bg-muted text-muted-foreground'
           }`}>
@@ -594,70 +605,100 @@ const SyndicateDashboard: React.FC<SyndicateDashboardProps> = ({ onNavigate }) =
   };
 
   return (
-    <div className="min-h-screen bg-background text-foreground flex flex-col md:flex-row w-full max-w-full overflow-x-hidden">
+    <div className="min-h-screen bg-background text-foreground flex flex-col md:flex-row w-full max-w-full overflow-x-clip">
       {/* DESKTOP SIDEBAR NAVIGATION MENU (Mirroring Admin Portal) */}
-      <aside className="hidden md:flex min-h-screen w-64 lg:w-72 flex-col border-r border-border bg-card shadow-sm flex-shrink-0">
+      <aside className={`hidden md:flex sticky top-0 h-screen flex-col border-r border-border bg-card shadow-sm flex-shrink-0 transition-[width] duration-200 ease-out z-30 ${
+        desktopNavCollapsed ? 'w-[76px]' : 'w-64 lg:w-72'
+      }`}>
         {/* Brand Header */}
-        <div className="flex items-center gap-3 border-b border-border px-5 py-4">
-          <img loading="lazy" src={ggdLogo} alt="GGD" className="h-8 w-8 rounded-lg shadow-xs" />
-          <div>
-            <h1 className="text-sm font-black text-foreground tracking-tight">GGD Ad Network</h1>
-            <p className="text-[10px] font-bold text-purple-600 dark:text-purple-400 uppercase tracking-wider">Syndicate Portal</p>
+        <div className={`flex items-center border-b border-border py-3.5 ${desktopNavCollapsed ? 'justify-center px-2' : 'justify-between gap-2 px-4'}`}>
+          <div className={`flex items-center min-w-0 ${desktopNavCollapsed ? 'justify-center' : 'gap-3'}`}>
+            <img loading="lazy" src={ggdLogo} alt="GGD" className="h-8 w-8 rounded-lg shadow-xs shrink-0" />
+            {!desktopNavCollapsed && (
+              <div className="min-w-0">
+                <h1 className="text-sm font-black text-foreground tracking-tight truncate">GGD Ad Network</h1>
+                <p className="text-[10px] font-bold text-purple-600 dark:text-purple-400 uppercase tracking-wider truncate">Syndicate Portal</p>
+              </div>
+            )}
           </div>
+          {!desktopNavCollapsed && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              onClick={() => setDesktopNavCollapsed(true)}
+              aria-label="Collapse syndicate navigation"
+              title="Collapse navigation"
+              className="h-8 w-8 rounded-lg shrink-0 text-muted-foreground hover:text-foreground"
+            >
+              <PanelLeftClose className="h-4 w-4" />
+            </Button>
+          )}
         </div>
 
         {/* Member Station Profile Summary Header */}
-        <div className="p-3 border-b border-border bg-muted/20">
-          <div className="p-2.5 rounded-xl bg-card border border-border/80 shadow-2xs flex items-center gap-2.5">
-            <div className="relative">
-              <Avatar className="h-10 w-10 border-2 border-purple-500/40">
-                <AvatarImage src={profile?.avatar_url || mainProfile?.avatar_url || ''} />
-                <AvatarFallback className="bg-purple-600 text-white text-xs font-black">
-                  {(mainProfile?.display_name || userEmail || 'P').charAt(0).toUpperCase()}
-                </AvatarFallback>
-              </Avatar>
-              <button
-                onClick={() => avatarInputRef.current?.click()}
-                disabled={uploadingAvatar}
-                className="absolute -bottom-1 -right-1 h-4 w-4 bg-purple-600 text-white rounded-full flex items-center justify-center text-[9px] shadow-xs cursor-pointer"
-                title="Change Photo"
-              >
-                <Camera className="h-2.5 w-2.5" />
-              </button>
-              <input
-                ref={avatarInputRef}
-                type="file"
-                accept="image/*"
-                className="hidden"
-                onChange={e => e.target.files?.[0] && uploadAvatar(e.target.files[0])}
-              />
-            </div>
-            <div className="min-w-0 flex-1">
-              <p className="text-xs font-black truncate text-foreground leading-snug">
-                {mainProfile?.display_name || userEmail.split('@')[0]}
-              </p>
-              <div className="flex items-center gap-1 text-[10px] mt-0.5">
-                <span className="text-purple-600 font-bold truncate">
-                  {profile?.state ? `${profile.state} Station` : 'Nationwide'}
-                </span>
-                {profile?.ranking_score && <span className="text-amber-500 font-bold shrink-0">★ {profile.ranking_score}</span>}
+        <div className={`border-b border-border bg-muted/20 ${desktopNavCollapsed ? 'p-2 flex justify-center' : 'p-3'}`}>
+          {desktopNavCollapsed ? (
+            <Avatar className="h-10 w-10 border-2 border-purple-500/40" title={mainProfile?.display_name || userEmail}>
+              <AvatarImage src={profile?.avatar_url || mainProfile?.avatar_url || ''} />
+              <AvatarFallback className="bg-purple-600 text-white text-xs font-black">
+                {(mainProfile?.display_name || userEmail || 'P').charAt(0).toUpperCase()}
+              </AvatarFallback>
+            </Avatar>
+          ) : (
+            <div className="p-2.5 rounded-xl bg-card border border-border/80 shadow-2xs flex items-center gap-2.5">
+              <div className="relative">
+                <Avatar className="h-10 w-10 border-2 border-purple-500/40">
+                  <AvatarImage src={profile?.avatar_url || mainProfile?.avatar_url || ''} />
+                  <AvatarFallback className="bg-purple-600 text-white text-xs font-black">
+                    {(mainProfile?.display_name || userEmail || 'P').charAt(0).toUpperCase()}
+                  </AvatarFallback>
+                </Avatar>
+                <button
+                  onClick={() => avatarInputRef.current?.click()}
+                  disabled={uploadingAvatar}
+                  className="absolute -bottom-1 -right-1 h-4 w-4 bg-purple-600 text-white rounded-full flex items-center justify-center text-[9px] shadow-xs cursor-pointer"
+                  title="Change Photo"
+                >
+                  <Camera className="h-2.5 w-2.5" />
+                </button>
+                <input
+                  ref={avatarInputRef}
+                  type="file"
+                  accept="image/*"
+                  className="hidden"
+                  onChange={e => e.target.files?.[0] && uploadAvatar(e.target.files[0])}
+                />
+              </div>
+              <div className="min-w-0 flex-1">
+                <p className="text-xs font-black truncate text-foreground leading-snug">
+                  {mainProfile?.display_name || userEmail.split('@')[0]}
+                </p>
+                <div className="flex items-center gap-1 text-[10px] mt-0.5">
+                  <span className="text-purple-600 font-bold truncate">
+                    {profile?.state ? `${profile.state} Station` : 'Nationwide'}
+                  </span>
+                  {profile?.ranking_score && <span className="text-amber-500 font-bold shrink-0">★ {profile.ranking_score}</span>}
+                </div>
               </div>
             </div>
-          </div>
+          )}
         </div>
 
         {/* Nav Groups List */}
-        <ScrollArea className="flex-1 px-3 py-3">
-          <div className="space-y-5">
+        <ScrollArea className={`flex-1 py-3 ${desktopNavCollapsed ? 'px-2' : 'px-3'}`}>
+          <div className={desktopNavCollapsed ? 'space-y-3' : 'space-y-5'}>
             {navGroups.map((group) => (
               <div key={group.title} className="space-y-1">
-                <div className="px-3 py-1">
-                  <span className="text-[9px] font-black uppercase tracking-wider text-muted-foreground/70">
-                    {group.title}
-                  </span>
-                </div>
-                <div className="space-y-0.5">
-                  {group.items.map(item => renderNavItem(item))}
+                {!desktopNavCollapsed && (
+                  <div className="px-3 py-1">
+                    <span className="text-[9px] font-black uppercase tracking-wider text-muted-foreground/70">
+                      {group.title}
+                    </span>
+                  </div>
+                )}
+                <div className={desktopNavCollapsed ? 'space-y-1.5 flex flex-col items-center' : 'space-y-0.5'}>
+                  {group.items.map(item => renderNavItem(item, false, desktopNavCollapsed))}
                 </div>
               </div>
             ))}
@@ -665,14 +706,30 @@ const SyndicateDashboard: React.FC<SyndicateDashboardProps> = ({ onNavigate }) =
         </ScrollArea>
 
         {/* Exit / Return to User Portal Footer */}
-        <div className="border-t border-border p-3 bg-muted/20">
+        <div className="border-t border-border p-3 bg-muted/20 flex flex-col gap-1.5">
+          {desktopNavCollapsed && (
+            <Button
+              type="button"
+              variant="outline"
+              size="icon"
+              onClick={() => setDesktopNavCollapsed(false)}
+              aria-label="Expand syndicate navigation"
+              title="Expand navigation"
+              className="h-10 w-10 mx-auto rounded-xl text-foreground"
+            >
+              <PanelLeftOpen className="h-4 w-4" />
+            </Button>
+          )}
           <Button 
             variant="ghost" 
-            className="h-10 w-full justify-start gap-2 rounded-xl text-xs font-bold text-muted-foreground hover:bg-secondary hover:text-foreground cursor-pointer"
+            title="Back to User Portal"
+            className={`rounded-xl text-xs font-bold text-muted-foreground hover:bg-secondary hover:text-foreground cursor-pointer ${
+              desktopNavCollapsed ? 'h-10 w-10 mx-auto p-0 justify-center' : 'h-10 w-full justify-start gap-2'
+            }`}
             onClick={() => onNavigate ? onNavigate('home') : window.location.assign('/')}
           >
-            <ArrowLeft className="h-4 w-4" />
-            Back to User Portal
+            <ArrowLeft className="h-4 w-4 shrink-0" />
+            {!desktopNavCollapsed && <span>Back to User Portal</span>}
           </Button>
         </div>
       </aside>
@@ -756,11 +813,24 @@ const SyndicateDashboard: React.FC<SyndicateDashboardProps> = ({ onNavigate }) =
       </Sheet>
 
       {/* MAIN CONTENT AREA */}
-      <main className="flex-1 min-h-screen min-w-0 bg-background overflow-x-hidden">
+      <main className="flex-1 min-h-screen min-w-0 bg-background overflow-x-clip">
         <div className="w-full max-w-[1700px] mx-auto p-3 sm:p-6 lg:p-8 pb-24 md:pb-12 space-y-5">
           
           {/* Top Real-time Navigation & Quick Stats Bar */}
           <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 bg-card rounded-2xl p-3 console-card-3d min-w-0">
+            <div className="hidden md:flex items-center shrink-0">
+              <Button
+                type="button"
+                variant="outline"
+                size="icon"
+                onClick={() => setDesktopNavCollapsed((prev) => !prev)}
+                aria-label={desktopNavCollapsed ? 'Open syndicate navigation' : 'Close syndicate navigation'}
+                title={desktopNavCollapsed ? 'Expand navigation' : 'Collapse navigation'}
+                className="h-10 w-10 rounded-xl border-border/80 text-foreground hover:bg-muted shrink-0"
+              >
+                {desktopNavCollapsed ? <PanelLeftOpen className="h-4 w-4" /> : <PanelLeftClose className="h-4 w-4" />}
+              </Button>
+            </div>
             {/* Search Input */}
             <div className="relative flex-1 min-w-0">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />

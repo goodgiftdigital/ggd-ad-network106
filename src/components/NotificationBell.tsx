@@ -298,20 +298,20 @@ const NotificationBell = () => {
 
 
   return (
-    <div className="relative">
+    <div className="relative shrink-0">
       {/* Scaled down Notification Button to match user avatar */}
       <button
         type="button"
-        className="relative h-9 w-9 sm:h-10 sm:w-10 rounded-full flex items-center justify-center transition-all duration-200 cursor-pointer
-          bg-card hover:bg-muted border border-border/80 text-foreground shadow-xs
+        className="relative h-8 w-8 min-[400px]:h-9 min-[400px]:w-9 sm:h-9 sm:w-9 rounded-full flex items-center justify-center transition-all duration-200 cursor-pointer
+          bg-card hover:bg-muted border border-border/80 text-foreground shadow-xs shrink-0
           focus:outline-none focus:ring-2 focus:ring-orange-500"
         onClick={() => setOpen(o => !o)}
         aria-label="Open notifications"
       >
         <div className="relative flex items-center justify-center">
-          <Bell className={`h-4.5 w-4.5 sm:h-5 sm:w-5 text-foreground/80 ${unreadCount > 0 ? 'text-orange-600 animate-bounce' : ''}`} strokeWidth={2.2} />
+          <Bell className={`h-4 w-4 sm:h-4.5 sm:w-4.5 text-foreground/80 ${unreadCount > 0 ? 'text-orange-600 animate-bounce' : ''}`} strokeWidth={2.2} />
           {unreadCount > 0 && (
-            <span className="absolute -top-1.5 -right-2 h-4 min-w-[16px] px-1 bg-red-600 text-white text-[9px] rounded-full flex items-center justify-center font-black ring-2 ring-card shadow-xs">
+            <span className="absolute -top-1.5 -right-2 h-4 min-w-[16px] px-1 bg-red-600 text-white text-[9px] rounded-full flex items-center justify-center font-black ring-2 ring-card shadow-xs tabular-nums">
               {unreadCount > 9 ? '9+' : unreadCount}
             </span>
           )}
@@ -323,7 +323,7 @@ const NotificationBell = () => {
       {open && (
         <>
           <div className="fixed inset-0 bg-black/35 z-40 sm:hidden backdrop-blur-sm" onClick={() => setOpen(false)} />
-          <div className="fixed sm:absolute right-2 sm:right-0 left-2 sm:left-auto top-16 sm:top-14 sm:w-[420px] z-50 max-h-[80vh] flex flex-col rounded-3xl border border-neutral-200/90 dark:border-neutral-800 bg-card shadow-[0_20px_50px_rgba(0,0,0,0.25),0_8px_16px_rgba(0,0,0,0.1)] overflow-hidden animate-in fade-in-50 zoom-in-95 duration-150">
+          <div className="fixed sm:absolute right-2 sm:right-0 left-2 sm:left-auto top-16 sm:top-12 sm:w-[420px] z-50 max-h-[80vh] flex flex-col rounded-3xl border border-neutral-200/90 dark:border-neutral-800 bg-card shadow-[0_20px_50px_rgba(0,0,0,0.25),0_8px_16px_rgba(0,0,0,0.1)] overflow-hidden animate-in fade-in-50 zoom-in-95 duration-150">
             {/* Header */}
             <div className="p-4 border-b border-border/70 flex items-center justify-between bg-gradient-to-r from-neutral-50 to-neutral-100 dark:from-neutral-900 dark:to-neutral-850">
               <div className="flex items-center gap-2">

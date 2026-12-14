@@ -63,6 +63,25 @@ const LandingPage = ({ onGetStarted }: LandingPageProps) => {
   const navigate = useNavigate();
   const [waGroupLink, setWaGroupLink] = useState('');
   const [menuOpen, setMenuOpen] = useState(false);
+
+  useEffect(() => {
+    const onResize = () => {
+      if (window.innerWidth >= 768) {
+        setMenuOpen(false);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setMenuOpen(false);
+      }
+    };
+    window.addEventListener('resize', onResize);
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      window.removeEventListener('resize', onResize);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, []);
   const [liveStats, setLiveStats] = useState({ impressions: 0, campaigns: 0, sites: 0 });
   const [verifiedWhatsappReach, setVerifiedWhatsappReach] = useState<number | null>(null);
   const [searchEnabled, setSearchEnabled] = useState(true);
@@ -308,19 +327,19 @@ const LandingPage = ({ onGetStarted }: LandingPageProps) => {
         className="fixed top-0 left-0 right-0 z-50 w-full bg-[#141417]/95 backdrop-blur-xl border-t-2 border-t-[#e67e22] border-b border-white/[0.08] shadow-sm"
         aria-label="Main navigation"
       >
-        <div className="container mx-auto px-4 sm:px-6 max-w-6xl h-16 flex items-center justify-between gap-3">
+        <div className="container mx-auto px-3 sm:px-6 max-w-6xl h-16 flex items-center justify-between gap-2 sm:gap-3">
           <button
             type="button"
             onClick={() => scrollTo('home')}
             aria-label="Scroll to top of GGD Ad Network"
-            className="flex items-center gap-2.5 text-left cursor-pointer rounded-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-[#e67e22] group shrink-0"
+            className="flex items-center gap-2 sm:gap-2.5 text-left cursor-pointer rounded-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-[#e67e22] group shrink-0 min-w-0"
           >
             <img
               src={ggdLogo}
               alt="GGD Ad Network Logo"
-              className="h-9 w-9 sm:h-10 sm:w-10 rounded-xl shadow-md border border-[#e67e22]/35 object-contain bg-black/40 p-0.5 group-hover:scale-105 transition-transform"
+              className="h-9 w-9 sm:h-10 sm:w-10 rounded-xl shadow-md border border-[#e67e22]/35 object-contain bg-black/40 p-0.5 group-hover:scale-105 transition-transform shrink-0"
             />
-            <span className="font-black text-lg sm:text-xl text-white tracking-tight flex items-baseline gap-1.5">
+            <span className="font-black text-base sm:text-xl text-white tracking-tight flex items-baseline gap-1.5 truncate">
               <span>GGD</span>
               <span className="text-[#f39c12] font-bold text-[11px] tracking-wider hidden sm:inline-block">
                 AD NETWORK
@@ -334,7 +353,7 @@ const LandingPage = ({ onGetStarted }: LandingPageProps) => {
                 key={item.id}
                 type="button"
                 onClick={() => scrollTo(item.id)}
-                className="px-3 py-2 rounded-xl text-sm text-gray-300 hover:text-white hover:bg-white/[0.05] font-medium transition-colors cursor-pointer"
+                className="px-3 py-2 rounded-xl text-sm text-gray-300 hover:text-white hover:bg-white/[0.05] font-medium transition-colors cursor-pointer whitespace-nowrap"
               >
                 {item.label}
               </button>
@@ -342,7 +361,7 @@ const LandingPage = ({ onGetStarted }: LandingPageProps) => {
             <button
               type="button"
               onClick={() => navigate('/syndicate-register')}
-              className="px-3 py-2 rounded-xl text-sm text-[#f39c12] hover:text-white hover:bg-white/[0.05] font-semibold transition-colors flex items-center gap-1.5 cursor-pointer"
+              className="px-3 py-2 rounded-xl text-sm text-[#f39c12] hover:text-white hover:bg-white/[0.05] font-semibold transition-colors flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
             >
               <Users className="h-4 w-4 text-[#e67e22]" /> Join Direct Team
             </button>
@@ -367,12 +386,12 @@ const LandingPage = ({ onGetStarted }: LandingPageProps) => {
             </Button>
           </div>
 
-          <div className="flex items-center gap-2 md:hidden shrink-0">
+          <div className="flex items-center gap-1.5 sm:gap-2 md:hidden shrink-0">
             <Button
               type="button"
               size="sm"
               onClick={onGetStarted}
-              className="h-10 px-3.5 bg-[#e67e22] hover:bg-[#d35400] text-white text-xs font-bold rounded-xl shadow-md shadow-[#e67e22]/25 cursor-pointer"
+              className="h-10 px-3 sm:px-3.5 bg-[#e67e22] hover:bg-[#d35400] text-white text-xs font-bold rounded-xl shadow-md shadow-[#e67e22]/25 cursor-pointer whitespace-nowrap"
             >
               {whatsappPositioning ? "Start Campaign" : "Get Started"}
             </Button>
@@ -381,7 +400,7 @@ const LandingPage = ({ onGetStarted }: LandingPageProps) => {
               onClick={() => setMenuOpen(!menuOpen)}
               aria-label={menuOpen ? "Close navigation menu" : "Open navigation menu"}
               aria-expanded={menuOpen}
-              className="h-11 w-11 inline-flex items-center justify-center text-white border border-white/[0.14] rounded-xl bg-white/[0.05] hover:bg-white/[0.1] transition cursor-pointer"
+              className="h-10 w-10 sm:h-11 sm:w-11 inline-flex items-center justify-center text-white border border-white/[0.14] rounded-xl bg-white/[0.05] hover:bg-white/[0.1] transition cursor-pointer shrink-0"
             >
               {menuOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
             </button>
@@ -394,11 +413,11 @@ const LandingPage = ({ onGetStarted }: LandingPageProps) => {
       {menuOpen && (
         <>
           <div
-            className="fixed inset-0 top-[66px] z-40 bg-black/60 backdrop-blur-sm md:hidden"
+            className="fixed inset-0 top-16 z-40 bg-black/60 backdrop-blur-sm md:hidden"
             onClick={() => setMenuOpen(false)}
             aria-hidden="true"
           />
-          <div className="fixed inset-x-0 top-[66px] z-50 bg-[#16161a] border-b border-white/[0.1] animate-fade-in md:hidden shadow-2xl max-h-[calc(100vh-66px)] overflow-y-auto">
+          <div className="fixed inset-x-0 top-16 z-50 bg-[#16161a] border-b border-white/[0.1] animate-fade-in md:hidden shadow-2xl max-h-[calc(100dvh-4rem)] overflow-y-auto">
             <div className="flex flex-col p-4 sm:p-6 space-y-1.5">
               {navItems.map(item => (
                 <button

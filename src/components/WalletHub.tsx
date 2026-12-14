@@ -225,14 +225,14 @@ const WalletHub = ({ credits, onCreditsUpdate, onWalletUpdate, onNavigate, isPre
         <div className="absolute -right-16 -top-16 h-48 w-48 rounded-full bg-white/10 blur-3xl" />
         <div className="absolute -left-10 -bottom-10 h-32 w-32 rounded-full bg-yellow-300/20 blur-2xl" />
         <div className="relative">
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
-              <Wallet className="h-5 w-5 opacity-90" />
+              <Wallet className="h-5 w-5 opacity-90 shrink-0" />
               <span className="text-xs font-semibold uppercase tracking-wider opacity-80">GGD Digital Wallets</span>
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 flex-wrap">
               <div className="flex items-center gap-1.5 bg-emerald-500/30 text-emerald-100 border border-emerald-400/40 backdrop-blur px-2.5 py-1 rounded-full text-[11px] font-bold shadow-xs">
-                <span className="relative flex h-2 w-2">
+                <span className="relative flex h-2 w-2 shrink-0">
                   <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-300 opacity-75"></span>
                   <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-400"></span>
                 </span>

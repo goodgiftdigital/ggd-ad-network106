@@ -28,17 +28,17 @@ export const FavoritesQuickButton: React.FC<FavoritesQuickButtonProps> = ({
         onClick={() => setModalOpen(true)}
         aria-label="View Saved Favorites"
         title="Saved Favorites (Quick Access)"
-        className={`relative flex items-center gap-1.5 bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/30 px-2 sm:px-2.5 py-1.5 rounded-full transition-all text-xs font-bold shadow-xs group cursor-pointer ${className}`}
+        className={`relative flex items-center justify-center shrink-0 gap-1 h-8 min-[400px]:h-9 bg-rose-500/10 hover:bg-rose-500/20 border border-rose-500/30 px-2 min-[400px]:px-2.5 rounded-full transition-all text-xs font-bold shadow-xs group cursor-pointer ${className}`}
       >
         <Heart
-          className={`h-3.5 w-3.5 sm:h-4 sm:w-4 text-rose-500 group-hover:scale-110 transition-transform ${
+          className={`h-3.5 w-3.5 sm:h-4 sm:w-4 text-rose-500 group-hover:scale-110 transition-transform shrink-0 ${
             totalCount > 0 ? 'fill-current animate-pulse' : ''
           }`}
         />
-        <span className="text-rose-700 dark:text-rose-400 font-black text-[11px] sm:text-xs">
+        <span className="text-rose-700 dark:text-rose-400 font-black text-[11px] sm:text-xs tabular-nums">
           {totalCount}
         </span>
-        <span className="hidden sm:inline text-rose-600/80 dark:text-rose-300 text-[10px] font-bold">
+        <span className="hidden lg:inline text-rose-600/80 dark:text-rose-300 text-[10px] font-bold">
           Saved
         </span>
       </button>

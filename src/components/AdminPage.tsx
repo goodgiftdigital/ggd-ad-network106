@@ -6,7 +6,7 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sh
 import { 
   BookOpen, TrendingUp, Users, Settings, Settings2, Briefcase, 
   Image, ClipboardList, Key, Megaphone, Video, ArrowLeft, Shield,
-  Menu, X, Bell, MessageSquare, Crown, Mail, Smartphone, Sparkles, ShieldCheck, WalletCards, Wallet, Music
+  Menu, X, Bell, MessageSquare, Crown, Mail, Smartphone, Sparkles, ShieldCheck, WalletCards, Wallet, Music, PanelLeftClose, PanelLeftOpen
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import AdminAnalytics from "@/components/AdminAnalytics";
@@ -146,6 +146,7 @@ const AdminPage = () => {
   const [loading, setLoading] = useState(true);
   const [adminCheckError, setAdminCheckError] = useState<string | null>(null);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [desktopNavCollapsed, setDesktopNavCollapsed] = useState(false);
   const [adminCopilotOpen, setAdminCopilotOpen] = useState(false);
   const { isVisible: isNavVisible } = useScrollNavVisibility({ resetOnDeps: [activeSection] });
 
@@ -479,82 +480,130 @@ const AdminPage = () => {
 
   const activeItem = allNavItems.find(n => n.id === activeSection) || allNavItems[0];
 
-  const renderNavItem = (item: NavItem, mobile = false) => {
+  const renderNavItem = (item: NavItem, mobile = false, collapsed = false) => {
     const active = activeSection === item.id;
 
     return (
       <button
         key={item.id}
+        type="button"
+        title={collapsed ? `${item.label} — ${item.sublabel}` : undefined}
         onClick={() => {
           setActiveSection(item.id);
           if (mobile) setMobileMenuOpen(false);
         }}
-        className={`group relative flex w-full items-center gap-3 overflow-hidden rounded-2xl px-3 py-2.5 text-left transition-all duration-200 ${
+        className={`group relative flex items-center overflow-hidden rounded-2xl transition-all duration-200 cursor-pointer ${
+          collapsed ? 'h-11 w-11 mx-auto justify-center p-0' : 'w-full gap-3 px-3 py-2.5 text-left'
+        } ${
           active
-            ? `bg-gradient-to-r ${item.gradient} text-white shadow-[0_8px_18px_-4px_rgba(0,0,0,0.35),inset_0_1px_1px_rgba(255,255,255,0.4)] scale-[1.02] border border-white/20`
+            ? collapsed
+              ? `bg-gradient-to-br ${item.gradient} text-white shadow-[0_6px_14px_-4px_rgba(0,0,0,0.35)] ring-2 ring-primary/40`
+              : `bg-gradient-to-r ${item.gradient} text-white shadow-[0_8px_18px_-4px_rgba(0,0,0,0.35),inset_0_1px_1px_rgba(255,255,255,0.4)] scale-[1.02] border border-white/20`
             : 'text-foreground/80 hover:bg-muted/80 hover:text-foreground hover:shadow-xs'
         }`}
       >
         <span className={`relative inline-grid place-items-center h-9 w-9 rounded-xl bg-gradient-to-br ${item.gradient} flex-shrink-0 shadow-[0_4px_10px_-2px_rgba(0,0,0,0.3),inset_0_1px_0_rgba(255,255,255,0.5),inset_0_-2px_4px_rgba(0,0,0,0.2)] ${
-          active ? 'ring-2 ring-white/70 scale-105' : 'group-hover:scale-105 transition-transform'
+          active ? (collapsed ? '' : 'ring-2 ring-white/70 scale-105') : 'group-hover:scale-105 transition-transform'
         }`}>
           <span className="absolute inset-x-1 top-0.5 h-2 rounded-full bg-white/40 blur-[1.5px]" />
           <item.icon className="h-4.5 w-4.5 text-white relative drop-shadow-[0_1px_2px_rgba(0,0,0,0.4)]" strokeWidth={2.4} />
         </span>
-        <span className="min-w-0 flex-1">
-          <span className={`block truncate text-xs font-black leading-tight ${active ? 'text-white drop-shadow-xs' : 'text-foreground'}`}>
-            {item.label}
+        {!collapsed && (
+          <span className="min-w-0 flex-1">
+            <span className={`block truncate text-xs font-black leading-tight ${active ? 'text-white drop-shadow-xs' : 'text-foreground'}`}>
+              {item.label}
+            </span>
+            <span className={`block truncate text-[10px] font-medium ${active ? 'text-white/85' : 'text-muted-foreground'}`}>
+              {item.sublabel}
+            </span>
           </span>
-          <span className={`block truncate text-[10px] font-medium ${active ? 'text-white/85' : 'text-muted-foreground'}`}>
-            {item.sublabel}
-          </span>
-        </span>
-        {item.id === 'admin-alerts' && unreadAlertsCount > 0 && (
+        )}
+        {!collapsed && item.id === 'admin-alerts' && unreadAlertsCount > 0 && (
           <span className="px-1.5 py-0.5 rounded-full bg-red-600 text-white text-[10px] font-bold tabular-nums shrink-0">
             {unreadAlertsCount > 99 ? '99+' : unreadAlertsCount}
           </span>
+        )}
+        {collapsed && item.id === 'admin-alerts' && unreadAlertsCount > 0 && (
+          <span className="absolute top-0.5 right-0.5 h-2.5 w-2.5 rounded-full bg-red-600 ring-2 ring-card" />
         )}
       </button>
     );
   };
 
   return (
-    <div className="min-h-screen bg-background text-foreground flex flex-col md:flex-row w-full max-w-full overflow-x-hidden">
+    <div className="min-h-screen bg-background text-foreground flex flex-col md:flex-row w-full max-w-full overflow-x-clip">
       {/* Desktop Sidebar */}
-      <aside className="hidden md:flex min-h-screen w-64 flex-col border-r border-border bg-card shadow-sm lg:w-72 flex-shrink-0">
-        <div className="flex items-center gap-3 border-b border-border px-5 py-4">
-          <img loading="lazy" src={ggdLogo} alt="GGD" className="h-8 w-8 rounded-lg shadow-xs" />
-          <div>
-            <h1 className="text-sm font-black text-foreground">GGD Ad Network</h1>
-            <p className="text-[11px] text-muted-foreground">Admin Command Console</p>
+      <aside className={`hidden md:flex sticky top-0 h-screen flex-col border-r border-border bg-card shadow-sm flex-shrink-0 transition-[width] duration-200 ease-out z-30 ${
+        desktopNavCollapsed ? 'w-[76px]' : 'w-64 lg:w-72'
+      }`}>
+        <div className={`flex items-center border-b border-border py-3.5 ${desktopNavCollapsed ? 'justify-center px-2' : 'justify-between gap-2 px-4'}`}>
+          <div className={`flex items-center min-w-0 ${desktopNavCollapsed ? 'justify-center' : 'gap-3'}`}>
+            <img loading="lazy" src={ggdLogo} alt="GGD" className="h-8 w-8 rounded-lg shadow-xs shrink-0" />
+            {!desktopNavCollapsed && (
+              <div className="min-w-0">
+                <h1 className="text-sm font-black text-foreground truncate">GGD Ad Network</h1>
+                <p className="text-[11px] text-muted-foreground truncate">Admin Command Console</p>
+              </div>
+            )}
           </div>
+          {!desktopNavCollapsed && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              onClick={() => setDesktopNavCollapsed(true)}
+              aria-label="Collapse admin navigation"
+              title="Collapse navigation"
+              className="h-8 w-8 rounded-lg shrink-0 text-muted-foreground hover:text-foreground"
+            >
+              <PanelLeftClose className="h-4 w-4" />
+            </Button>
+          )}
         </div>
 
-        <ScrollArea className="flex-1 px-3 py-3">
-          <div className="space-y-5">
+        <ScrollArea className={`flex-1 py-3 ${desktopNavCollapsed ? 'px-2' : 'px-3'}`}>
+          <div className={desktopNavCollapsed ? 'space-y-3' : 'space-y-5'}>
             {navGroups.map((group) => (
               <div key={group.title} className="space-y-1">
-                <div className="px-3 py-1">
-                  <span className="text-[9px] font-black uppercase tracking-wider text-muted-foreground/70">
-                    {group.title}
-                  </span>
-                </div>
-                <div className="space-y-0.5">
-                  {group.items.map(item => renderNavItem(item))}
+                {!desktopNavCollapsed && (
+                  <div className="px-3 py-1">
+                    <span className="text-[9px] font-black uppercase tracking-wider text-muted-foreground/70">
+                      {group.title}
+                    </span>
+                  </div>
+                )}
+                <div className={desktopNavCollapsed ? 'space-y-1.5 flex flex-col items-center' : 'space-y-0.5'}>
+                  {group.items.map(item => renderNavItem(item, false, desktopNavCollapsed))}
                 </div>
               </div>
             ))}
           </div>
         </ScrollArea>
 
-        <div className="border-t border-border p-3 bg-muted/20">
+        <div className="border-t border-border p-3 bg-muted/20 flex flex-col gap-1.5">
+          {desktopNavCollapsed && (
+            <Button
+              type="button"
+              variant="outline"
+              size="icon"
+              onClick={() => setDesktopNavCollapsed(false)}
+              aria-label="Expand admin navigation"
+              title="Expand navigation"
+              className="h-10 w-10 mx-auto rounded-xl text-foreground"
+            >
+              <PanelLeftOpen className="h-4 w-4" />
+            </Button>
+          )}
           <Button 
             variant="ghost" 
-            className="h-10 w-full justify-start gap-2 rounded-xl text-xs font-bold text-muted-foreground hover:bg-secondary hover:text-foreground"
+            title="Back to User Portal"
+            className={`rounded-xl text-xs font-bold text-muted-foreground hover:bg-secondary hover:text-foreground ${
+              desktopNavCollapsed ? 'h-10 w-10 mx-auto p-0 justify-center' : 'h-10 w-full justify-start gap-2'
+            }`}
             onClick={() => navigate('/')}
           >
-            <ArrowLeft className="h-4 w-4" />
-            Back to User Portal
+            <ArrowLeft className="h-4 w-4 shrink-0" />
+            {!desktopNavCollapsed && <span>Back to User Portal</span>}
           </Button>
         </div>
       </aside>
@@ -654,10 +703,23 @@ const AdminPage = () => {
       </Sheet>
 
       {/* Main Content Area - Full-Page Flow */}
-      <main className="flex-1 min-h-screen min-w-0 bg-background overflow-x-hidden">
-        <div className="w-full max-w-[1700px] min-w-0 mx-auto p-3 sm:p-6 lg:p-8 pb-24 md:pb-12 space-y-4 sm:space-y-5 overflow-x-hidden">
+      <main className="flex-1 min-h-screen min-w-0 bg-background overflow-x-clip">
+        <div className="w-full max-w-[1700px] min-w-0 mx-auto p-3 sm:p-6 lg:p-8 pb-24 md:pb-12 space-y-4 sm:space-y-5 overflow-x-clip">
           {/* Admin Portal Top Toolbar: Realtime Search + Desktop Admin Notification Bell */}
           <div className="w-full flex items-center justify-between gap-3">
+            <div className="hidden md:flex items-center shrink-0">
+              <Button
+                type="button"
+                variant="outline"
+                size="icon"
+                onClick={() => setDesktopNavCollapsed((prev) => !prev)}
+                aria-label={desktopNavCollapsed ? 'Open admin navigation' : 'Close admin navigation'}
+                title={desktopNavCollapsed ? 'Expand navigation' : 'Collapse navigation'}
+                className="h-10 w-10 rounded-xl border-border/80 text-foreground hover:bg-muted shrink-0"
+              >
+                {desktopNavCollapsed ? <PanelLeftOpen className="h-4 w-4" /> : <PanelLeftClose className="h-4 w-4" />}
+              </Button>
+            </div>
             <div className="flex-1 min-w-0">
               <AdminRealtimeSearchBar onNavigate={navigateToSection} className="max-w-2xl" />
             </div>

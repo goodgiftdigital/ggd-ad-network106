@@ -78,7 +78,7 @@ export const HeaderWallets: React.FC<HeaderWalletsProps> = ({
          ======================================================== */}
       <Popover open={popoverOpen} onOpenChange={setPopoverOpen}>
         <PopoverTrigger asChild>
-          <div className="flex items-center bg-card/95 border border-border/80 shadow-xs rounded-full px-2.5 sm:px-3 py-1 sm:py-1.5 backdrop-blur-xs gap-2 cursor-pointer hover:border-orange-500/50 transition-all group">
+          <div className="flex items-center bg-card/95 border border-border/80 shadow-xs rounded-full min-h-[34px] sm:min-h-[38px] px-2 min-[390px]:px-2.5 sm:px-3 py-1 backdrop-blur-xs gap-1.5 sm:gap-2 cursor-pointer hover:border-orange-500/50 transition-all group whitespace-nowrap tabular-nums">
             {/* Cash Segment */}
             <button
               type="button"
@@ -86,10 +86,10 @@ export const HeaderWallets: React.FC<HeaderWalletsProps> = ({
                 e.stopPropagation();
                 onNavigate('task-wallet');
               }}
-              className="flex items-center gap-1 text-[11px] sm:text-xs font-black text-emerald-700 dark:text-emerald-400 hover:opacity-80 transition-all"
+              className="flex items-center gap-1 text-[11px] sm:text-xs font-black text-emerald-700 dark:text-emerald-400 hover:opacity-80 transition-all tabular-nums"
               title="Naira Cash Wallet"
             >
-              <span className="relative flex h-2 w-2">
+              <span className="relative flex h-2 w-2 shrink-0">
                 <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
                 <span className="relative inline-flex rounded-full h-2 w-2 bg-emerald-500"></span>
               </span>
@@ -98,7 +98,7 @@ export const HeaderWallets: React.FC<HeaderWalletsProps> = ({
 
             {showCreditWallet && (
               <>
-                <div className="h-3.5 w-px bg-border/80 my-auto" />
+                <div className="h-3.5 w-px bg-border/80 my-auto shrink-0" />
                 {/* Credit Segment */}
                 <button
                   type="button"
@@ -106,10 +106,10 @@ export const HeaderWallets: React.FC<HeaderWalletsProps> = ({
                     e.stopPropagation();
                     onNavigate('fund-credits');
                   }}
-                  className="flex items-center gap-1 text-[11px] sm:text-xs font-black text-orange-700 dark:text-orange-400 hover:opacity-80 transition-all"
+                  className="flex items-center gap-1 text-[11px] sm:text-xs font-black text-orange-700 dark:text-orange-400 hover:opacity-80 transition-all tabular-nums"
                   title="Advertising Credits Wallet"
                 >
-                  <span className="relative flex h-2 w-2">
+                  <span className="relative flex h-2 w-2 shrink-0">
                     <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-orange-400 opacity-75"></span>
                     <span className="relative inline-flex rounded-full h-2 w-2 bg-orange-500"></span>
                   </span>
@@ -119,10 +119,10 @@ export const HeaderWallets: React.FC<HeaderWalletsProps> = ({
               </>
             )}
 
-            <ChevronDown className="h-3 w-3 text-muted-foreground group-hover:text-foreground transition-colors ml-0.5" />
+            <ChevronDown className="h-3 w-3 text-muted-foreground group-hover:text-foreground transition-colors shrink-0" />
           </div>
         </PopoverTrigger>
-          <PopoverContent className="w-72 p-3 text-card-foreground shadow-xl rounded-2xl border-border/80" align="end">
+          <PopoverContent className="w-72 max-w-[calc(100vw-1rem)] p-3 text-card-foreground shadow-xl rounded-2xl border-border/80 z-50" align="end">
             <div className="space-y-3">
               <div className="flex items-center justify-between border-b border-border/50 pb-2">
                 <div className="flex items-center gap-1.5">
@@ -203,8 +203,8 @@ export const HeaderWallets: React.FC<HeaderWalletsProps> = ({
           </PopoverContent>
       </Popover>
 
-      {/* Role Indicators (Responsive: compact/hidden on tiny mobile, visible on tablet+) */}
-      <div className="hidden md:flex items-center gap-1">
+      {/* Role Indicators (visible on wide desktop so compact tablets never crowd wallets) */}
+      <div className="hidden xl:flex items-center gap-1">
         {isAdmin && (
           <span title="Administrator Access">
             <Shield className="h-4 w-4 text-red-500" />

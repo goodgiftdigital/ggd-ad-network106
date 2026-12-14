@@ -455,7 +455,7 @@ export const OnlineNavigatorHeaderButton: React.FC<OnlineNavigatorHeaderButtonPr
         onClick={() => setOpen(true)}
         aria-label="Open Online Navigator"
         title={isSelfOnline ? `Online Navigator (${onlineCount} online)` : 'Online Navigator (You are set to Offline)'}
-        className={`relative flex items-center gap-1.5 px-2 sm:px-2.5 py-1.5 rounded-full transition-all text-xs font-bold shadow-xs cursor-pointer border ${
+        className={`relative flex items-center justify-center shrink-0 h-8 w-8 min-[400px]:w-auto min-[400px]:h-9 min-[400px]:gap-1.5 min-[400px]:px-2.5 rounded-full transition-all text-xs font-bold shadow-xs cursor-pointer border ${
           isSelfOnline
             ? 'bg-emerald-500/10 hover:bg-emerald-500/20 border-emerald-500/30 text-emerald-700 dark:text-emerald-300'
             : 'bg-muted hover:bg-muted/80 border-border text-muted-foreground'
@@ -466,11 +466,11 @@ export const OnlineNavigatorHeaderButton: React.FC<OnlineNavigatorHeaderButtonPr
             isSelfOnline ? 'bg-emerald-500 animate-pulse' : 'bg-slate-400'
           }`}
         />
-        <span className="font-black text-[11px] sm:text-xs">
+        <span className="hidden min-[400px]:inline font-black text-[11px] sm:text-xs">
           {isSelfOnline ? 'Online' : 'Offline'}
         </span>
         {onlineCount > 0 && (
-          <span className="hidden sm:inline text-[10px] font-bold opacity-80">
+          <span className="hidden lg:inline text-[10px] font-bold opacity-80">
             ({onlineCount})
           </span>
         )}

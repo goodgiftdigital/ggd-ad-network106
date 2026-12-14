@@ -9,7 +9,11 @@ interface Props {
 
 const BUTTON_SIZE = 58;
 const SCREEN_MARGIN = 12;
-const TOP_SAFE = 68;
+
+const getTopSafe = () => {
+  if (typeof window === 'undefined') return 116;
+  return window.innerWidth < 768 ? 116 : 76;
+};
 
 const getBottomSafe = () => {
   if (typeof window === 'undefined') return 88;
@@ -23,7 +27,7 @@ const clampX = (x: number) => {
 
 const clampY = (y: number) => {
   if (typeof window === 'undefined') return y;
-  return Math.max(TOP_SAFE, Math.min(window.innerHeight - BUTTON_SIZE - getBottomSafe(), y));
+  return Math.max(getTopSafe(), Math.min(window.innerHeight - BUTTON_SIZE - getBottomSafe(), y));
 };
 
 /**
@@ -129,12 +133,13 @@ const CreateFab: React.FC<Props> = ({ onNavigate, activeTab }) => {
     const margin = 12;
     const bottomNavSafe = isMob ? 88 : 24;
 
+    const topSafe = getTopSafe();
     const spaceBelow = screenH - (btnY + BUTTON_SIZE) - bottomNavSafe;
-    const spaceAbove = btnY - TOP_SAFE;
+    const spaceAbove = btnY - topSafe;
 
     let top = 0;
     let placedAbove = false;
-    let maxHeight = screenH - TOP_SAFE - bottomNavSafe - 24;
+    let maxHeight = screenH - topSafe - bottomNavSafe - 24;
 
     // Determine vertical placement
     if (spaceBelow >= estimatedHeight + gap) {
@@ -148,9 +153,9 @@ const CreateFab: React.FC<Props> = ({ onNavigate, activeTab }) => {
     } else {
       // Screen is tight vertically
       if (spaceAbove >= spaceBelow) {
-        top = Math.max(TOP_SAFE + margin, btnY - estimatedHeight - gap);
+        top = Math.max(topSafe + margin, btnY - estimatedHeight - gap);
         placedAbove = true;
-        maxHeight = Math.max(220, btnY - TOP_SAFE - gap);
+        maxHeight = Math.max(220, btnY - topSafe - gap);
       } else {
         top = btnY + BUTTON_SIZE + gap;
         placedAbove = false;

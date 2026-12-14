@@ -107,6 +107,8 @@ const MobileFooterMenu = ({ activeTab, onTabChange, isAdmin, isSyndicate, isVisi
     }
   };
 
+  const isScrollable = items.length > 5;
+
   return (
     <nav
       aria-label="Mobile Navigation"
@@ -117,9 +119,10 @@ const MobileFooterMenu = ({ activeTab, onTabChange, isAdmin, isSyndicate, isVisi
       }`}
       style={{ bottom: 'calc(env(safe-area-inset-bottom) + 0.5rem)' }}
     >
-      <div className={`mx-auto max-w-lg flex items-center justify-around gap-1 px-1.5 py-2
+      <div className={`mx-auto max-w-lg w-full flex items-center gap-1 px-2 py-2
         rounded-[1.75rem] bg-card/95 backdrop-blur-2xl border border-border/80
-        console-dock-3d overflow-x-auto no-scrollbar
+        console-dock-3d overflow-x-auto no-scrollbar snap-x snap-mandatory scroll-px-2
+        ${isScrollable ? 'justify-start sm:justify-around' : 'justify-around'}
         ${isNavVisible ? 'pointer-events-auto' : 'pointer-events-none'}`}>
         {items.map(item => {
           const active = item.matches ? item.matches.includes(activeTab) : activeTab === item.id;
@@ -130,14 +133,17 @@ const MobileFooterMenu = ({ activeTab, onTabChange, isAdmin, isSyndicate, isVisi
               key={item.id}
               type="button"
               onClick={() => handleClick(item.id)}
-              className={`flex flex-col items-center justify-center gap-1 py-1 rounded-2xl transition-all duration-200 flex-1 min-w-[48px] max-w-[76px] active:translate-y-[1.5px]
-                ${active ? '-translate-y-0.5 scale-[1.04]' : 'opacity-85 hover:opacity-100'}`}
+              className={`flex flex-col items-center justify-center gap-1 py-1 px-1 rounded-2xl transition-all duration-200 snap-start active:translate-y-[1.5px] ${
+                isScrollable
+                  ? 'shrink-0 w-[62px] min-w-[58px]'
+                  : 'flex-1 min-w-[50px] max-w-[78px]'
+              } ${active ? '-translate-y-0.5 scale-[1.03]' : 'opacity-85 hover:opacity-100'}`}
               aria-label={item.label}
               aria-current={active ? 'page' : undefined}
             >
               {/* 3D Gradient Icon Badge with gloss reflection */}
               <span
-                className={`relative inline-grid place-items-center rounded-2xl h-10 w-10 bg-gradient-to-br ${item.grad} console-pill-3d
+                className={`relative inline-grid place-items-center rounded-2xl h-10 w-10 bg-gradient-to-br ${item.grad} console-pill-3d shrink-0
                   ${active ? 'ring-2 ring-orange-400 ring-offset-2 ring-offset-card shadow-lg' : ''}`}
               >
                 <span className="absolute inset-x-1 top-0.5 h-2.5 rounded-full bg-white/35 blur-[1px] pointer-events-none" />

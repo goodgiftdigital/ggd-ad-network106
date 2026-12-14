@@ -141,8 +141,8 @@ const HomeDashboard: React.FC<HomeDashboardProps> = ({ credits, walletBalance, i
             <p className="text-xl sm:text-2xl font-black mt-2 truncate">{(stats.clicks + stats.shareClicks).toLocaleString()}</p>
           </CardContent>
         </Card>
-        <Card className="border-0 rounded-2xl bg-gradient-to-br from-emerald-600 via-teal-600 to-green-700 text-white console-hero-3d console-card-3d-interactive cursor-pointer" onClick={() => onNavigate('wallet')}>
-          <CardContent className="p-3 sm:p-3.5">
+        <Card className="border-0 rounded-2xl bg-gradient-to-br from-emerald-600 via-teal-600 to-green-700 text-white console-hero-3d console-card-3d-interactive cursor-pointer min-w-0" onClick={() => onNavigate('wallet')}>
+          <CardContent className="p-3 sm:p-3.5 min-w-0">
             <div className="flex items-center justify-between gap-1">
               <Banknote className="h-5 w-5 opacity-80 shrink-0" />
               <div className="flex items-center gap-1 min-w-0">
@@ -153,12 +153,12 @@ const HomeDashboard: React.FC<HomeDashboardProps> = ({ credits, walletBalance, i
                 <span className="text-[10px] opacity-90 font-black uppercase tracking-wider truncate">Cash Wallet</span>
               </div>
             </div>
-            <p className="text-xl sm:text-2xl font-black mt-2 truncate">₦{(walletBalance ?? localWallet).toLocaleString()}</p>
+            <p className="text-xl sm:text-2xl font-black mt-2 truncate tabular-nums">₦{(walletBalance ?? localWallet).toLocaleString()}</p>
           </CardContent>
         </Card>
         {isEnabled('credit_tasks') && isEnabled('task_wallet') && (
-          <Card className="border-0 rounded-2xl bg-gradient-to-br from-amber-500 via-orange-500 to-red-500 text-white console-hero-3d console-card-3d-interactive cursor-pointer" onClick={() => onNavigate('fund-credits')}>
-            <CardContent className="p-3 sm:p-3.5">
+          <Card className="border-0 rounded-2xl bg-gradient-to-br from-amber-500 via-orange-500 to-red-500 text-white console-hero-3d console-card-3d-interactive cursor-pointer min-w-0" onClick={() => onNavigate('fund-credits')}>
+            <CardContent className="p-3 sm:p-3.5 min-w-0">
               <div className="flex items-center justify-between gap-1">
                 <Coins className="h-5 w-5 opacity-80 shrink-0" />
                 <div className="flex items-center gap-1 min-w-0">
@@ -169,7 +169,7 @@ const HomeDashboard: React.FC<HomeDashboardProps> = ({ credits, walletBalance, i
                   <span className="text-[10px] opacity-90 font-black uppercase tracking-wider truncate">Credit Wallet</span>
                 </div>
               </div>
-              <p className="text-xl sm:text-2xl font-black mt-2 truncate">{isAdmin ? '∞' : credits.toLocaleString()} <span className="text-xs font-bold opacity-75">cr</span></p>
+              <p className="text-xl sm:text-2xl font-black mt-2 truncate tabular-nums">{isAdmin ? '∞' : credits.toLocaleString()} <span className="text-xs font-bold opacity-75">cr</span></p>
             </CardContent>
           </Card>
         )}

@@ -119,12 +119,13 @@ const AvatarMenuButton = ({ avatarUrl, displayName, email, onOpenProfile }: { av
   const { isSelfOnline } = usePresence();
   return (
     <button
+      type="button"
       onClick={onOpenProfile}
       aria-label="Edit Profile"
       title={isSelfOnline ? "Online — Click to Edit Profile & Visibility Settings" : "Offline Mode — Click to Edit Profile & Visibility Settings"}
-      className="rounded-full ring-2 ring-orange-500/30 hover:ring-orange-500 hover:scale-105 active:scale-95 transition-all cursor-pointer relative group flex items-center justify-center"
+      className="h-8 w-8 sm:h-9 sm:w-9 rounded-full ring-2 ring-orange-500/30 hover:ring-orange-500 hover:scale-105 active:scale-95 transition-all cursor-pointer relative group flex items-center justify-center shrink-0"
     >
-      <Avatar className="h-8 w-8">
+      <Avatar className="h-8 w-8 sm:h-9 sm:w-9">
         {avatarUrl ? <AvatarImage src={avatarUrl} alt={displayName || 'User'} /> : null}
         <AvatarFallback className="bg-gradient-to-br from-orange-500 to-red-600 text-white text-xs font-bold">
           {initial}
@@ -1502,7 +1503,7 @@ const Dashboard = ({ onLogout, userEmail, initialTab }: DashboardProps) => {
 
   if (activeTab === 'syndicate' && isEnabled('syndicate') && (isSyndicate || isAdmin)) {
     return (
-      <div className="min-h-screen bg-background text-foreground w-full overflow-x-hidden">
+      <div className="min-h-screen bg-background text-foreground w-full overflow-x-clip">
         <SyndicateDashboard onNavigate={handleTabChange} />
       </div>
     );
@@ -1510,7 +1511,7 @@ const Dashboard = ({ onLogout, userEmail, initialTab }: DashboardProps) => {
 
   return (
     <SidebarProvider>
-      <div className="min-h-screen flex w-full max-w-full overflow-x-hidden bg-gradient-to-br from-gray-50 to-orange-50 dark:from-slate-950 dark:to-slate-900">
+      <div className="min-h-screen flex w-full max-w-full overflow-x-clip bg-gradient-to-br from-gray-50 to-orange-50 dark:from-slate-950 dark:to-slate-900">
         <SideNavMenu
           activeTab={activeTab}
           onTabChange={handleTabChange}
@@ -1524,23 +1525,23 @@ const Dashboard = ({ onLogout, userEmail, initialTab }: DashboardProps) => {
         <div className="flex-1 flex flex-col min-w-0">
           <header
             onFocusCapture={showNav}
-            className={`bg-white/95 dark:bg-card/95 backdrop-blur-md border-b border-border sticky top-0 z-40 console-header-3d transition-transform duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] will-change-transform ${
+            className={`bg-card/95 backdrop-blur-md border-b border-border sticky top-0 z-40 console-header-3d transition-transform duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] will-change-transform ${
               isNavVisible ? 'translate-y-0' : '-translate-y-full shadow-none pointer-events-none'
             }`}
           >
-            <div className="px-2.5 sm:px-4 py-2 sm:py-2.5 flex flex-col gap-2 max-w-7xl mx-auto w-full min-w-0">
-              <div className="flex items-center justify-between gap-2 min-w-0">
+            <div className="px-2 min-[360px]:px-2.5 sm:px-4 py-2 sm:py-2.5 flex flex-col gap-2 max-w-7xl mx-auto w-full min-w-0">
+              <div className="flex items-center justify-between gap-1.5 sm:gap-2 min-w-0">
                 {/* Left Brand & Sidebar Trigger Zone */}
-                <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 flex-shrink">
-                  <SidebarTrigger className="flex-shrink-0 h-9 w-9 sm:h-11 sm:w-11 rounded-xl bg-gradient-to-br from-orange-500 to-red-600 text-white console-pill-3d hover:from-orange-600 hover:to-red-700 [&_svg]:h-5 sm:[&_svg]:h-6 [&_svg]:w-5 sm:[&_svg]:w-6 [&_svg]:text-white transition-all" />
-                  <img loading="lazy" src={ggdLogo} alt="GGD" className="h-6 w-6 sm:h-7 sm:w-7 rounded-lg flex-shrink-0 md:hidden" />
-                  <h1 className="text-xs sm:text-base md:text-lg font-black bg-gradient-to-r from-orange-600 to-red-600 bg-clip-text text-transparent truncate hidden min-[360px]:inline">
+                <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 shrink">
+                  <SidebarTrigger className="flex-shrink-0 h-9 w-9 sm:h-10 sm:w-10 rounded-xl bg-gradient-to-br from-orange-500 to-red-600 text-white console-pill-3d hover:from-orange-600 hover:to-red-700 [&_svg]:h-5 [&_svg]:w-5 [&_svg]:text-white transition-all" />
+                  <img loading="lazy" src={ggdLogo} alt="GGD" className="hidden min-[360px]:block h-7 w-7 rounded-lg flex-shrink-0 md:hidden" />
+                  <h1 className="hidden sm:inline md:hidden lg:inline text-sm xl:text-lg font-black bg-gradient-to-r from-orange-600 to-red-600 bg-clip-text text-transparent truncate">
                     GGD AD NETWORK
                   </h1>
                 </div>
 
                 {/* Right Utility & Wallets Zone */}
-                <div className="flex items-center gap-1 sm:gap-2 flex-shrink-0">
+                <div className="flex items-center gap-1 min-[390px]:gap-1.5 sm:gap-2 min-w-0 flex-shrink-0">
                   {/* Structured Responsive Cash & Credit Wallets */}
                   <HeaderWallets
                     walletBalance={walletBalance}
@@ -1573,7 +1574,7 @@ const Dashboard = ({ onLogout, userEmail, initialTab }: DashboardProps) => {
             </div>
           </header>
 
-          <main className={`flex-1 min-w-0 px-3 sm:px-4 py-4 ${activeTab === 'directory' ? 'pb-12 md:pb-24' : 'pb-40 md:pb-24'} max-w-5xl w-full mx-auto overflow-x-hidden`}>
+          <main className={`flex-1 min-w-0 px-3 sm:px-4 py-4 ${activeTab === 'directory' ? 'pb-12 md:pb-24' : 'pb-40 md:pb-24'} max-w-5xl w-full mx-auto overflow-x-clip`}>
             {isPremium && (
               <PremiumRenewalBanner
                 expiresAt={premiumExpiresAt}

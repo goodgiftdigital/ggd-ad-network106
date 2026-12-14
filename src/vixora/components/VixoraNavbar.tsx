@@ -17,10 +17,7 @@ export interface VixoraNavbarProps {
 
 export const MAIN_NAV_ITEMS = [
   { path: '/studio', label: 'Studio', icon: 'fa-microphone-lines', badge: 'Live AI', color: 'from-amber-500 to-orange-500' },
-  { path: '/videos', label: 'Video Creator', icon: 'fa-film', badge: 'HD Sourcing', color: 'from-orange-500 to-red-500' },
   { path: '/scripts', label: 'AI Scripts', icon: 'fa-scroll', badge: 'Viral SEO', color: 'from-purple-500 to-indigo-500' },
-  { path: '/autopilot', label: 'Autopilot', icon: 'fa-wand-magic-sparkles', badge: '1-Click', color: 'from-rose-500 to-pink-600' },
-  { path: '/voiceover', label: 'Voiceover', icon: 'fa-waveform-lines', badge: 'TTS HD', color: 'from-cyan-500 to-teal-500' },
   { path: '/bgmusic', label: 'Music HQ', icon: 'fa-music', badge: 'Tracks', color: 'from-amber-400 to-yellow-500' },
   { path: '/growth', label: 'Growth SEO', icon: 'fa-bolt-lightning', badge: 'Tags & Hooks', color: 'from-emerald-500 to-teal-600' },
   { path: '/tools', label: 'All Tools', icon: 'fa-shapes', badge: '12+ Tools', color: 'from-blue-500 to-indigo-600' },
@@ -50,10 +47,7 @@ export const VixoraNavbar: React.FC<VixoraNavbarProps> = ({
 
   const isCurrentActive = (path: string) => {
     if (path === '/studio' && (currentPath === '/' || currentPath === '/studio')) return true;
-    if (path === '/videos' && (currentPath === '/videos' || currentPath === '/creator' || currentPath === '/video-creator')) return true;
     if (path === '/scripts' && (currentPath === '/scripts' || currentPath === '/script-writer' || currentPath === '/script')) return true;
-    if (path === '/autopilot' && (currentPath === '/autopilot' || currentPath === '/video-autopilot')) return true;
-    if (path === '/voiceover' && (currentPath === '/voiceover' || currentPath === '/voice' || currentPath === '/tts')) return true;
     if (path === '/bgmusic' && (currentPath === '/bgmusic' || currentPath === '/music' || currentPath === '/soundtracks')) return true;
     if (path === '/growth' && (currentPath === '/growth' || currentPath === '/more' || currentPath === '/seo')) return true;
     if (path === '/tools' && (currentPath === '/tools' || currentPath === '/features')) return true;
@@ -238,9 +232,7 @@ export const VixoraNavbar: React.FC<VixoraNavbarProps> = ({
         }`}>
           {[
             { path: '/studio', label: 'Studio', icon: 'fa-microphone-lines' },
-            { path: '/videos', label: 'Videos', icon: 'fa-film' },
             { path: '/scripts', label: 'Scripts', icon: 'fa-scroll' },
-            { path: '/autopilot', label: 'Auto', icon: 'fa-wand-magic-sparkles' },
             { path: '/tools', label: 'Tools', icon: 'fa-shapes' },
           ].map((dockItem) => {
             const active = isCurrentActive(dockItem.path);

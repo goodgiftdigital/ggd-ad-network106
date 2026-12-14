@@ -32,22 +32,21 @@ const AICampaignAssistant: React.FC<Props> = ({ currentTitle, currentDescription
   const [goal, setGoal] = useState("");
   const [loading, setLoading] = useState(false);
   const [out, setOut] = useState<AISuggestions | null>(null);
-  const [timing, setTiming] = useState<{ total: number; session: number; request: number } | null>(null);
+  const [timing, setTiming] = useState<{ total: number; request: number } | null>(null);
 
   const run = async () => {
     if (!product.trim() && !currentTitle) { toast.error("Tell the assistant what you're promoting"); return; }
     setLoading(true);
     const startedAt = Date.now();
-    let sessionMs = 0;
     try {
       const { data, totalMs, requestMs } = await callGgdAiGateway<AISuggestions>(
         { product, goal, currentTitle, currentDescription, analytics },
       );
-      setTiming({ total: totalMs, session: 0, request: requestMs });
+      setTiming({ total: totalMs, request: requestMs });
       setOut(data as AISuggestions);
       toast.success("Gemini suggestions ready");
     } catch (e: any) {
-      setTiming({ total: Date.now() - startedAt, session: sessionMs, request: Math.max(0, Date.now() - startedAt - sessionMs) });
+      setTiming({ total: Date.now() - startedAt, request: Date.now() - startedAt });
       toast.error(e?.message || "GGD AI is unavailable right now");
     } finally { setLoading(false); }
   };
@@ -76,7 +75,7 @@ const AICampaignAssistant: React.FC<Props> = ({ currentTitle, currentDescription
           {loading ? "Thinking…" : "Get AI suggestions"}
         </Button>
 
-        {timing && <p className="text-xs text-muted-foreground text-center">Last response: {(timing.total / 1000).toFixed(1)}s · Session {(timing.session / 1000).toFixed(1)}s · AI request {(timing.request / 1000).toFixed(1)}s</p>}
+        {timing && <p className="text-xs text-muted-foreground text-center">Last response: {(timing.total / 1000).toFixed(1)}s · Gateway request {(timing.request / 1000).toFixed(1)}s</p>}
 
         {out && (
           <div className="space-y-3 pt-1">

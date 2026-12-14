@@ -4,21 +4,14 @@ import { uploadAgentDataUrl } from "@/services/vixoraBusinessAgentService";
 import { generateBannerIdempotencyKey } from "@/lib/bannerAds";
 import { supabase } from "@/integrations/supabase/client";
 import { getSupabaseAuthHeaders } from "@/lib/supabaseAuthHeaders";
-import {
-  JingleStyleId,
-  NIGERIAN_JINGLE_STYLES,
-  NigerianDialectId,
-  renderNigerianJingleMix,
-} from "@/lib/nigerianBeatSynth";
+import { NigerianDialectId } from "@/lib/nigerianBeatSynth";
 import {
   fetchFirebaseAiStudioAssets,
   fetchFirebaseBackgroundMusic,
   saveBackgroundMusicToFirebase,
-  saveBrandJingleToFirebase,
   uploadDataUrlToFirebaseStorage,
 } from "@/services/firebaseMediaService";
 import { getFirebaseAuthUid } from "@/lib/firebase";
-import { syncFirebaseSaveVoiceover } from "./firebaseService";
 
 export interface VixoraAppContext {
   setActiveTab: (tab: string) => void;
@@ -225,44 +218,6 @@ const createPromotionalFlyerCanvas = (headline: string, subheadline?: string, th
  */
 export const VIXORA_AGENT_TOOLS: VixoraToolDefinition[] = [
   {
-    name: 'createVideoInChat',
-    description: 'Generates a video directly and provides the playable video result card right in the chat message, with options to download or open in sequencer.',
-    parameters: {
-      type: Type.OBJECT,
-      properties: {
-        topic: { type: Type.STRING, description: 'Subject or headline for the video.' },
-        aspectRatio: { type: Type.STRING, enum: ['vertical', 'horizontal', 'square'], description: 'Video frame ratio: vertical (9:16), horizontal (16:9), or square (1:1).' },
-        duration: { type: Type.STRING, description: 'Duration e.g. 15s, 30s, or 60s.' }
-      },
-      required: ['topic']
-    },
-    execute: async (args, ctx) => {
-      const topic = args.topic;
-      const ratio = args.aspectRatio || 'vertical';
-      const duration = args.duration || '30s';
-      let videoResult: any = null;
-      if (ctx.createVideoForChat) {
-        videoResult = await ctx.createVideoForChat(topic, ratio, duration);
-      }
-      if (!videoResult) {
-        videoResult = {
-          title: topic,
-          videoUrl: 'https://assets.mixkit.co/videos/preview/mixkit-stars-in-space-background-1611-large.mp4',
-          duration: duration,
-          aspectRatio: ratio,
-          scenesCount: 4,
-          scriptSnippet: `Auto-generated high-impact video on ${topic}. Ready to play and download.`
-        };
-      }
-      return {
-        success: true,
-        executedActionName: 'createVideoInChat',
-        data: { videoResult },
-        message: `Video created for "${topic}"! You can play, download, or edit it directly in the chat.`
-      };
-    }
-  },
-  {
     name: 'generateViralScript',
     description: 'Generates an engaging, high-retention video script with a 3-second hook, structured body cues, and viral CTA directly in the chat.',
     parameters: {
@@ -296,73 +251,6 @@ export const VIXORA_AGENT_TOOLS: VixoraToolDefinition[] = [
           }
         },
         message: `Generated viral video script for "${args.topic}" (~${wordCount} words).`
-      };
-    }
-  },
-  {
-    name: 'generateVoiceoverAudio',
-    description: 'Generates studio-grade AI voice narration audio for a script or text prompt, ready to play and download directly in the chat.',
-    parameters: {
-      type: Type.OBJECT,
-      properties: {
-        text: { type: Type.STRING, description: 'The text or script to synthesize.' },
-        voiceName: { type: Type.STRING, description: 'Narrator voice: Kore, Sarah, Fenrir, Aoede, Puck, or Charon.' }
-      },
-      required: ['text']
-    },
-    execute: async (args, ctx) => {
-      const voice = args.voiceName || 'Kore';
-      ctx.setSelectedVoice(voice);
-      let audioUrl = '';
-      let duration = 15;
-      let audioBase64 = '';
-      if (ctx.generateVoiceoverForChat) {
-        const res = await ctx.generateVoiceoverForChat(args.text, voice);
-        if (res.audioUrl) audioUrl = res.audioUrl;
-        if (res.duration) duration = res.duration;
-      }
-      if (!audioUrl) {
-        try {
-          const ttsRes = await fetch('/api/audio/tts', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ text: args.text, voice_name: voice }),
-          });
-          if (ttsRes.ok) {
-            const ttsData = await ttsRes.json().catch(() => null);
-            if (ttsData?.audio_base64) {
-              audioBase64 = ttsData.audio_base64;
-              const firebaseAudioUrl = await syncFirebaseSaveVoiceover({
-                id: `vo_${Date.now()}`,
-                text: args.text,
-                audioBase64,
-                date: new Date().toISOString(),
-              });
-              audioUrl = firebaseAudioUrl || ttsData.audio_stream_url || `data:audio/wav;base64,${audioBase64}`;
-            } else if (ttsData?.audio_stream_url) {
-              audioUrl = ttsData.audio_stream_url;
-            }
-          }
-        } catch {
-          // fallback handled below
-        }
-      }
-      if (!audioUrl) {
-        audioUrl = 'https://www.soundhelix.com/examples/mp3/SoundHelix-Song-1.mp3';
-      }
-      return {
-        success: true,
-        executedActionName: 'generateVoiceoverAudio',
-        data: {
-          voiceoverResult: {
-            text: args.text,
-            audioUrl,
-            voiceName: voice,
-            duration,
-            firebaseBacked: audioUrl.includes('firebasestorage'),
-          }
-        },
-        message: `Synthesized voiceover narration using voice "${voice}" and stored it in Firebase!`
       };
     }
   },
@@ -413,37 +301,8 @@ export const VIXORA_AGENT_TOOLS: VixoraToolDefinition[] = [
     }
   },
   {
-    name: 'configureAndCreateAutopilotVideo',
-    description: 'Generates and cooks a complete video automatically on autopilot with explicit user settings for topic, aspect ratio, duration, and search web trends.',
-    parameters: {
-      type: Type.OBJECT,
-      properties: {
-        topic: { type: Type.STRING, description: 'The subject, title, or concept for the video.' },
-        aspectRatio: { type: Type.STRING, enum: ['vertical', 'horizontal', 'square'], description: 'Video frame ratio: "vertical" (9:16 Shorts/TikTok), "horizontal" (16:9 YouTube), "square" (1:1 Instagram).' },
-        duration: { type: Type.STRING, description: 'Target video length e.g. "15s", "30s", "60s", or "2min".' },
-        useWebSearchTrends: { type: Type.BOOLEAN, description: 'Whether to search live Google web trends for fresh breaking facts.' }
-      },
-      required: ['topic']
-    },
-    execute: async (args, ctx) => {
-      const topic = args.topic;
-      const ratio = args.aspectRatio || 'vertical';
-      const duration = args.duration || '30s';
-      const searchWeb = args.useWebSearchTrends !== undefined ? args.useWebSearchTrends : true;
-
-      ctx.setActiveTab('autopilot');
-      ctx.handleAutopilotVideoGeneration(topic, ratio, duration, searchWeb);
-
-      return {
-        success: true,
-        executedActionName: 'configureAndCreateAutopilotVideo',
-        message: `Triggered Autopilot Video Creation for "${topic}" (${ratio} ratio, ${duration} length, Web Trends: ${searchWeb ? 'ON' : 'OFF'}). Navigated to Autopilot Studio.`
-      };
-    }
-  },
-  {
     name: 'navigateToTab',
-    description: 'Switches or navigates to a specific screen/tab inside Vixora AI Studio app (e.g. studio, autopilot, videos, scripts, voiceover, coach, tools, developer, contact, bgmusic).',
+    description: 'Switches to an available Vixora screen such as studio, scripts, coach, tools, developer, or contact.',
     parameters: {
       type: Type.OBJECT,
       properties: {
@@ -465,23 +324,11 @@ export const VIXORA_AGENT_TOOLS: VixoraToolDefinition[] = [
         'api': 'developer',
         'channels': 'studio',
         'channel': 'studio',
-        'autopilot': 'autopilot',
-        'videos': 'videos',
-        'video': 'videos',
-        'creator': 'videos',
-        'manual': 'videos',
         'studio': 'studio',
         'live': 'studio',
         'scripts': 'scripts',
         'script': 'scripts',
         'genius': 'scripts',
-        'voiceover': 'voiceover',
-        'voice overs': 'voiceover',
-        'voice': 'voiceover',
-        'tts': 'voiceover',
-        'music': 'bgmusic',
-        'bgmusic': 'bgmusic',
-        'background music': 'bgmusic',
         'coach': 'coach',
         'sister': 'coach',
         'tools': 'tools',
@@ -495,78 +342,6 @@ export const VIXORA_AGENT_TOOLS: VixoraToolDefinition[] = [
         success: true,
         executedActionName: 'navigateToTab',
         message: `Navigated to the ${mapped.toUpperCase()} page.`
-      };
-    }
-  },
-  {
-    name: 'changeVoiceoverSettings',
-    description: 'Changes the AI narrator voice model actor used for voiceovers in Vixora AI Studio.',
-    parameters: {
-      type: Type.OBJECT,
-      properties: {
-        voiceName: { 
-          type: Type.STRING, 
-          description: 'The narrator voice name e.g. "Kore" (Energetic Female), "Sarah" (Soft Female), "Fenrir" (Deep Male), "Aoede" (Warm Female), "Puck" (Upbeat Male), "Charon" (Authoritative Male).' 
-        }
-      },
-      required: ['voiceName']
-    },
-    execute: async (args, ctx) => {
-      ctx.setSelectedVoice(args.voiceName);
-      return {
-        success: true,
-        executedActionName: 'changeVoiceoverSettings',
-        message: `Switched AI voice narrator to "${args.voiceName}".`
-      };
-    }
-  },
-  {
-    name: 'changeCaptionStyle',
-    description: 'Changes the CapCut subtitle font style, color palette, or preset caption template for the video.',
-    parameters: {
-      type: Type.OBJECT,
-      properties: {
-        templateId: { 
-          type: Type.STRING, 
-          enum: ['bold-yellow', 'toktok-neon', 'darkbox', 'cyber-future', 'karaoke-grad'],
-          description: 'Caption template ID: "bold-yellow" (CapCut Classic), "toktok-neon" (TikTok Pop Green), "darkbox" (Minimal Dark), "cyber-future" (Cyberpunk Neon Pink), "karaoke-grad" (Karaoke Glow).' 
-        }
-      },
-      required: ['templateId']
-    },
-    execute: async (args, ctx) => {
-      if (ctx.setCaptionTemplate) {
-        ctx.setCaptionTemplate(args.templateId);
-      }
-      return {
-        success: true,
-        executedActionName: 'changeCaptionStyle',
-        message: `Updated video subtitle caption template to "${args.templateId}".`
-      };
-    }
-  },
-  {
-    name: 'editVideoScript',
-    description: 'Updates, rewrites, or sets the current video script or topic in the studio workspace.',
-    parameters: {
-      type: Type.OBJECT,
-      properties: {
-        newScript: { type: Type.STRING, description: 'The updated full script text.' },
-        topic: { type: Type.STRING, description: 'The video topic or headline.' }
-      }
-    },
-    execute: async (args, ctx) => {
-      if (args.newScript) {
-        ctx.setGeneratedScript(args.newScript);
-        ctx.setVideoScriptInput(args.newScript);
-      }
-      if (args.topic) {
-        ctx.setScriptTopic(args.topic);
-      }
-      return {
-        success: true,
-        executedActionName: 'editVideoScript',
-        message: 'Updated script and topic in video workspace.'
       };
     }
   },
@@ -750,26 +525,6 @@ export const VIXORA_AGENT_TOOLS: VixoraToolDefinition[] = [
         success: true,
         executedActionName: 'learnUserCustomSkill',
         message: `Saved custom rule "${args.skillName}" into Vixora AI skill memory.`
-      };
-    }
-  },
-  {
-    name: 'setVideoPreferences',
-    description: 'Updates global video creation settings like aspect ratio frame shape and target duration.',
-    parameters: {
-      type: Type.OBJECT,
-      properties: {
-        aspectRatio: { type: Type.STRING, enum: ['vertical', 'horizontal', 'square'], description: 'Aspect ratio' },
-        duration: { type: Type.STRING, description: 'Video duration e.g. "15s", "30s", "60s"' }
-      }
-    },
-    execute: async (args, ctx) => {
-      if (args.aspectRatio) ctx.setVideoRatio(args.aspectRatio);
-      if (args.duration) ctx.setTargetVideoDuration(args.duration);
-      return {
-        success: true,
-        executedActionName: 'setVideoPreferences',
-        message: `Updated video layout preferences (Ratio: ${args.aspectRatio || 'unchanged'}, Duration: ${args.duration || 'unchanged'}).`
       };
     }
   },
@@ -1052,11 +807,11 @@ export const VIXORA_AGENT_TOOLS: VixoraToolDefinition[] = [
   },
   {
     name: 'manageFirebaseAiStorage',
-    description: 'Inspects the connected Firebase project, Firestore database, and Firebase Storage bucket for saved jingles, background music, voiceovers, and video assets.',
+    description: 'Inspects the connected Firebase project, Firestore database, and Firebase Storage bucket for saved background music and media assets.',
     parameters: {
       type: Type.OBJECT,
       properties: {
-        assetType: { type: Type.STRING, enum: ['all', 'jingles', 'music', 'voiceovers', 'videos'], description: 'Filter by Firebase media collection.' }
+        assetType: { type: Type.STRING, enum: ['all', 'music', 'voiceovers'], description: 'Filter by supported Firebase media collection.' }
       }
     },
     execute: async () => {
@@ -1067,7 +822,7 @@ export const VIXORA_AGENT_TOOLS: VixoraToolDefinition[] = [
         data: {
           firebaseAssetsResult: assets,
         },
-        message: `Connected to Firebase project ${assets.environment.projectId} (${assets.environment.storageBucket}): ${assets.jingles.length} jingles, ${assets.backgroundMusic.length} background tracks, ${assets.voiceovers.length} voiceovers.`
+        message: `Connected to Firebase project ${assets.environment.projectId} (${assets.environment.storageBucket}): ${assets.backgroundMusic.length} background tracks and ${assets.voiceovers.length} voiceovers.`
       };
     }
   }

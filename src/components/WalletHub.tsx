@@ -376,7 +376,7 @@ const WalletHub = ({ credits, onCreditsUpdate, onWalletUpdate, onNavigate, isPre
 
         {isRedeemAllowed && (
           <TabsContent value="redeem" className="mt-4">
-            <CreditRedeemAirtime currentCredits={credits} onCreditsUpdated={onCreditsUpdate} />
+            <CreditRedeemAirtime currentCredits={credits} onCreditsUpdated={onCreditsUpdate} onNavigate={onNavigate} />
           </TabsContent>
         )}
 

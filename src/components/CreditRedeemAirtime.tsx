@@ -24,7 +24,8 @@ import {
   redeemOfferWithCredits,
   getUserRedemptionHistory,
   getGlobalRewardLogo,
-  UserRedemptionRecord
+  UserRedemptionRecord,
+  GGD_CREDITS_UPDATED_EVENT
 } from "@/services/redeemMarketplaceService";
 import { NetworkLogo, GGDRewardBrandBadge } from "@/components/telecom/TelecomLogos";
 import { useFeatureToggles } from "@/hooks/useFeatureToggles";
@@ -34,6 +35,7 @@ import { notifyAdminsSystemUpdate } from "@/services/adminNotificationHelper";
 import { DEFAULT_RATES, getConversionRates, gggToEco, ecoToNaira, type ConversionRates } from "@/utils/conversionRates";
 import { Label } from "@/components/ui/label";
 import { getMarketingAppPath } from "@/lib/marketingApps";
+import { calculateRedeemProgress, formatCreditNumber } from "@/lib/redeemProgress";
 
 interface CreditRedeemAirtimeProps {
   currentCredits?: number;
@@ -60,6 +62,14 @@ const getCategoryMeta = (type: RedeemOffer['type']) => {
         gradient: 'from-orange-500/90 via-amber-500/85 to-rose-600/90',
         tintBg: 'bg-orange-500/15 text-orange-700 dark:text-orange-300',
         Icon: BookOpen,
+      };
+    case 'airtime':
+      return {
+        label: 'Airtime Top-Up',
+        shortLabel: 'AIRTIME',
+        gradient: 'from-amber-500/90 via-orange-500/85 to-red-600/90',
+        tintBg: 'bg-amber-500/15 text-amber-700 dark:text-amber-300',
+        Icon: Wifi,
       };
     case 'data':
     default:
@@ -120,6 +130,70 @@ export const CreditRedeemAirtime: React.FC<CreditRedeemAirtimeProps> = ({
   useEffect(() => {
     fetchMarketplaceData();
   }, []);
+
+  // Keep credit balance synchronized across wallet transactions, tabs, and window focus
+  useEffect(() => {
+    const handleCreditsEvent = (event: Event) => {
+      const detail = (event as CustomEvent<{ userId?: string; credits?: number }>)?.detail;
+      if (typeof detail?.credits === 'number' && Number.isFinite(detail.credits)) {
+        setCredits(detail.credits);
+        if (onCreditsUpdated) onCreditsUpdated(detail.credits);
+      }
+    };
+
+    const handleWindowFocus = async () => {
+      if (!user?.id) return;
+      try {
+        const { data: profile } = await supabase
+          .from('profiles')
+          .select('credits')
+          .eq('user_id', user.id)
+          .maybeSingle();
+        if (profile && profile.credits !== undefined) {
+          const next = Number(profile.credits) || 0;
+          setCredits(next);
+          if (onCreditsUpdated) onCreditsUpdated(next);
+        }
+      } catch {
+        // Ignore transient focus sync errors
+      }
+    };
+
+    window.addEventListener(GGD_CREDITS_UPDATED_EVENT, handleCreditsEvent);
+    window.addEventListener('focus', handleWindowFocus);
+
+    let channel: ReturnType<typeof supabase.channel> | null = null;
+    if (user?.id) {
+      channel = supabase
+        .channel(`redeem-hub-credits-${user.id}`)
+        .on(
+          'postgres_changes',
+          {
+            event: 'UPDATE',
+            schema: 'public',
+            table: 'profiles',
+            filter: `user_id=eq.${user.id}`,
+          },
+          (payload: any) => {
+            const updatedCredits = payload?.new?.credits;
+            if (updatedCredits !== undefined && updatedCredits !== null) {
+              const next = Number(updatedCredits) || 0;
+              setCredits(next);
+              if (onCreditsUpdated) onCreditsUpdated(next);
+            }
+          }
+        )
+        .subscribe();
+    }
+
+    return () => {
+      window.removeEventListener(GGD_CREDITS_UPDATED_EVENT, handleCreditsEvent);
+      window.removeEventListener('focus', handleWindowFocus);
+      if (channel) {
+        supabase.removeChannel(channel);
+      }
+    };
+  }, [user?.id]);
 
   useEffect(() => {
     if (!isEcoRedeemEnabled && activeTab === 'eco') {
@@ -220,6 +294,13 @@ export const CreditRedeemAirtime: React.FC<CreditRedeemAirtimeProps> = ({
       const updatedCredits = typeof data.new_credits === 'number' ? data.new_credits : Math.max(0, credits - creditsAmt);
       setCredits(updatedCredits);
       if (onCreditsUpdated) onCreditsUpdated(updatedCredits);
+      if (typeof window !== 'undefined' && user?.id) {
+        window.dispatchEvent(
+          new CustomEvent(GGD_CREDITS_UPDATED_EVENT, {
+            detail: { userId: user.id, credits: updatedCredits },
+          })
+        );
+      }
       setEcoRecipient('');
       playRedeemSound?.();
       toast.success(`Redeemed ${creditsAmt.toLocaleString()} GGG for ${data.eco_points} ECO!`);
@@ -240,9 +321,9 @@ export const CreditRedeemAirtime: React.FC<CreditRedeemAirtimeProps> = ({
   };
 
   const handleStartRedeem = async (offer: RedeemOffer) => {
-    const isFree = Boolean(offer.is_free) || offer.credit_cost <= 0;
+    const progress = calculateRedeemProgress(offer.credit_cost, credits, { isFree: offer.is_free });
 
-    if (isFree) {
+    if (progress.isFree) {
       if (user && !redeemedIds.includes(offer.id)) {
         try {
           await redeemOfferWithCredits(user.id, offer);
@@ -255,13 +336,19 @@ export const CreditRedeemAirtime: React.FC<CreditRedeemAirtimeProps> = ({
       return;
     }
 
-    if (!user) {
-      toast.error('Please sign in to redeem items with your wallet credits.');
+    if (!progress.canRedeem) {
+      const guidance = `You need ${formatCreditNumber(progress.remainingCredits)} more credits to redeem "${offer.title}" (${progress.statusText}).`;
+      toast.info(guidance, onNavigate ? {
+        action: {
+          label: 'Earn Credits',
+          onClick: () => onNavigate('tasks'),
+        },
+      } : undefined);
       return;
     }
 
-    if (credits < offer.credit_cost) {
-      toast.error(`Need ${offer.credit_cost} credits, but you have ${credits} credits.`);
+    if (!user) {
+      toast.error('Please sign in to redeem items with your wallet credits.');
       return;
     }
 
@@ -422,9 +509,10 @@ export const CreditRedeemAirtime: React.FC<CreditRedeemAirtimeProps> = ({
     const theme = NETWORK_THEMES[offer.network] || NETWORK_THEMES.all;
     const catMeta = getCategoryMeta(offer.type);
     const CatIcon = catMeta.Icon;
-    const isFree = Boolean(offer.is_free) || offer.credit_cost <= 0;
     const isRedeemed = redeemedIds.includes(offer.id);
-    const canAfford = isFree || credits >= offer.credit_cost;
+    const progress = calculateRedeemProgress(offer.credit_cost, credits, { isFree: offer.is_free });
+    const isFree = progress.isFree;
+    const canAfford = progress.canRedeem;
 
     const eyebrowText =
       offer.type === 'data'
@@ -437,6 +525,8 @@ export const CreditRedeemAirtime: React.FC<CreditRedeemAirtimeProps> = ({
         className={`group rounded-2xl border transition-all duration-200 overflow-hidden flex flex-col justify-between bg-card hover:shadow-md ${
           isRedeemed
             ? 'border-emerald-500/60 dark:border-emerald-500/40 ring-1 ring-emerald-500/20'
+            : canAfford
+            ? 'border-border/80 hover:border-orange-500/50'
             : 'border-border/80 hover:border-orange-500/40'
         }`}
       >
@@ -490,7 +580,7 @@ export const CreditRedeemAirtime: React.FC<CreditRedeemAirtimeProps> = ({
               ) : (
                 <>
                   <Coins className="h-3 w-3 text-amber-400 shrink-0" />
-                  <span>{offer.credit_cost.toLocaleString()}</span>
+                  <span>{progress.normalizedCost.toLocaleString()}</span>
                   <span className="hidden sm:inline">Credits</span>
                   <span className="sm:hidden">cr</span>
                 </>
@@ -509,7 +599,7 @@ export const CreditRedeemAirtime: React.FC<CreditRedeemAirtimeProps> = ({
           )}
         </div>
 
-        {/* LAYER 2: Card Details & Redeem Action Body */}
+        {/* LAYER 2: Card Details, Redemption Progress & Action Body */}
         <div className="p-2.5 sm:p-4 flex-1 flex flex-col justify-between gap-2.5">
           <div
             onClick={() => {
@@ -530,8 +620,50 @@ export const CreditRedeemAirtime: React.FC<CreditRedeemAirtimeProps> = ({
             </p>
           </div>
 
+          {/* Redemption Progress Indicator */}
+          {!isRedeemed && (
+            <div className="space-y-1.5 pt-1 border-t border-border/50" data-testid={`redeem-progress-${offer.id}`}>
+              <div className="flex items-center justify-between gap-1 text-[10px] sm:text-[11px] leading-tight">
+                <span
+                  className={`font-bold tabular-nums truncate ${
+                    canAfford ? 'text-emerald-600 dark:text-emerald-400' : 'text-foreground'
+                  }`}
+                >
+                  {progress.statusText}
+                </span>
+                <span
+                  className={`font-black tabular-nums shrink-0 ${
+                    canAfford ? 'text-emerald-600 dark:text-emerald-400' : 'text-orange-600 dark:text-orange-400'
+                  }`}
+                >
+                  {progress.progressPercent}%
+                </span>
+              </div>
+
+              <div
+                role="progressbar"
+                aria-label={`${offer.title} redemption progress`}
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-valuenow={progress.progressPercent}
+                className="h-2 w-full rounded-full bg-muted overflow-hidden border border-border/40"
+              >
+                <div
+                  className="h-full rounded-full bg-gradient-to-r from-[#e67e22] via-orange-500 to-amber-500 transition-[width] duration-500 ease-out"
+                  style={{ width: `${progress.progressPercent}%` }}
+                />
+              </div>
+
+              {progress.shortageText && (
+                <p className="text-[10px] sm:text-[11px] font-semibold text-orange-600 dark:text-orange-400 tabular-nums leading-tight">
+                  {progress.shortageText}
+                </p>
+              )}
+            </div>
+          )}
+
           {/* Bottom Touch Action */}
-          <div className="pt-1 mt-auto">
+          <div className="pt-0.5 mt-auto">
             {isRedeemed ? (
               <div className="flex items-center gap-1.5">
                 <Button
@@ -560,32 +692,24 @@ export const CreditRedeemAirtime: React.FC<CreditRedeemAirtimeProps> = ({
                 className="w-full min-h-[44px] sm:h-10 rounded-xl font-bold text-[11px] sm:text-xs bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white shadow-xs gap-1.5"
               >
                 <ArrowUpRight className="h-3.5 w-3.5 shrink-0" />
-                <span>Launch Free</span>
+                <span>{progress.buttonLabel}</span>
               </Button>
             ) : (
               <Button
                 type="button"
                 onClick={() => handleStartRedeem(offer)}
-                disabled={!canAfford}
-                className={`w-full min-h-[44px] sm:h-10 rounded-xl font-bold text-[11px] sm:text-xs gap-1.5 shadow-xs transition-all tabular-nums ${
+                className={`w-full min-h-[44px] sm:h-10 h-auto py-2 px-2.5 rounded-xl font-bold text-[11px] sm:text-xs leading-tight gap-1.5 shadow-xs transition-all tabular-nums whitespace-normal text-center ${
                   canAfford
-                    ? 'bg-gradient-to-r from-orange-500 to-amber-500 hover:from-orange-600 hover:to-amber-600 text-white'
-                    : 'bg-muted text-muted-foreground cursor-not-allowed'
+                    ? 'bg-gradient-to-r from-[#e67e22] via-orange-500 to-amber-500 hover:from-orange-600 hover:to-amber-600 text-white'
+                    : 'bg-orange-500/12 hover:bg-orange-500/20 text-orange-700 dark:text-orange-300 border border-orange-500/45'
                 }`}
               >
                 {canAfford ? (
-                  <>
-                    <Unlock className="h-3.5 w-3.5 shrink-0" />
-                    <span className="sm:hidden">Redeem · {offer.credit_cost} cr</span>
-                    <span className="hidden sm:inline">Redeem for {offer.credit_cost} Credits</span>
-                  </>
+                  <Unlock className="h-3.5 w-3.5 shrink-0" />
                 ) : (
-                  <>
-                    <Lock className="h-3.5 w-3.5 shrink-0" />
-                    <span className="sm:hidden">Need {offer.credit_cost - credits} cr</span>
-                    <span className="hidden sm:inline">Need {offer.credit_cost - credits} More Credits</span>
-                  </>
+                  <Coins className="h-3.5 w-3.5 shrink-0" />
                 )}
+                <span>{progress.buttonLabel}</span>
               </Button>
             )}
           </div>

@@ -1,5 +1,11 @@
 import { supabase } from "@/integrations/supabase/client";
 import { safeStorage } from '@/utils/safeStorage';
+import { formatCreditNumber, normalizeCreditAmount } from '@/lib/redeemProgress';
+
+const activeRedemptions = new Set<string>();
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export const GGD_CREDITS_UPDATED_EVENT = 'ggd-credits-updated';
 
 export type RedeemType = 'airtime' | 'data' | 'marketing_app' | 'digital_product';
 export type NetworkProvider = 'mtn' | 'airtel' | 'glo' | '9mobile' | 'all';
@@ -719,108 +725,197 @@ export async function getUserRedeemedOfferIds(userId: string): Promise<string[]>
 export async function redeemOfferWithCredits(
   userId: string,
   offer: RedeemOffer
-): Promise<{ success: boolean; appLink: string; remainingCredits: number }> {
-  const cost = offer.is_free ? 0 : Math.max(0, Number(offer.credit_cost) || 0);
-
-  // 1. Fetch current user profile credits
-  const { data: profile, error: profileErr } = await supabase
-    .from('profiles')
-    .select('credits, email')
-    .eq('user_id', userId)
-    .single();
-
-  if (profileErr || !profile) {
-    throw new Error('User account not found');
+): Promise<{ success: boolean; appLink: string; remainingCredits: number; alreadyUnlocked?: boolean }> {
+  if (!userId || !offer?.id) {
+    throw new Error('Invalid redemption request.');
   }
 
-  const currentCredits = Number(profile.credits) || 0;
-  if (cost > 0 && currentCredits < cost) {
-    throw new Error(`Insufficient credits! This item requires ${cost} credits, but you have ${currentCredits} credits.`);
+  const lockKey = `${userId}:${offer.id}`;
+  if (activeRedemptions.has(lockKey)) {
+    throw new Error('Redemption already in progress. Please wait a moment.');
   }
+  activeRedemptions.add(lockKey);
 
-  const remainingCredits = currentCredits - cost;
+  try {
+    // 1. Resolve authoritative item price & status before touching wallet
+    let authoritativeCost = offer.is_free ? 0 : normalizeCreditAmount(offer.credit_cost);
+    let resolvedAppLink = offer.app_link;
+    let resolvedTitle = offer.title;
 
-  // 2. Deduct credits from user profile when cost > 0
-  if (cost > 0) {
-    const { error: deductErr } = await supabase
-      .from('profiles')
-      .update({ credits: remainingCredits })
-      .eq('user_id', userId);
+    if (UUID_PATTERN.test(offer.id)) {
+      const { data: appRow, error: appErr } = await supabase
+        .from('marketing_apps')
+        .select('id, title, app_link, credit_cost, is_free, is_active')
+        .eq('id', offer.id)
+        .maybeSingle();
 
-    if (deductErr) {
-      throw new Error('Failed to deduct credits: ' + deductErr.message);
+      if (appErr) {
+        throw new Error('Could not verify reward pricing. Please try again.');
+      }
+      if (!appRow || appRow.is_active === false) {
+        throw new Error('This reward item is currently unavailable.');
+      }
+
+      const rowIsFree = Boolean(appRow.is_free) || normalizeCreditAmount(appRow.credit_cost) <= 0;
+      authoritativeCost = rowIsFree ? 0 : normalizeCreditAmount(appRow.credit_cost);
+      resolvedAppLink = appRow.app_link || offer.app_link;
+      resolvedTitle = appRow.title || offer.title;
+    } else {
+      const seedMatch = DEFAULT_REDEEM_OFFERS.find((item) => item.id === offer.id);
+      if (!seedMatch) {
+        throw new Error('This reward item could not be verified.');
+      }
+      const seedIsFree = Boolean(seedMatch.is_free) || normalizeCreditAmount(seedMatch.credit_cost) <= 0;
+      authoritativeCost = seedIsFree ? 0 : normalizeCreditAmount(seedMatch.credit_cost);
+      resolvedAppLink = seedMatch.app_link;
+      resolvedTitle = seedMatch.title;
     }
-  }
 
-  // 3. Record unlock in user_app_redemptions (skip insert if already recorded)
-  const { data: existingUnlock } = await supabase
-    .from('user_app_redemptions')
-    .select('id')
-    .eq('user_id', userId)
-    .eq('app_id', offer.id)
-    .maybeSingle();
+    // 2. Fetch current authoritative user wallet credits
+    const { data: profile, error: profileErr } = await supabase
+      .from('profiles')
+      .select('credits, email')
+      .eq('user_id', userId)
+      .single();
 
-  if (!existingUnlock) {
-    await supabase
+    if (profileErr || !profile) {
+      throw new Error('User account not found');
+    }
+
+    const rawCredits = Number(profile.credits);
+    if (!Number.isFinite(rawCredits) || rawCredits < 0) {
+      throw new Error('Unable to verify credit balance. Please refresh and try again.');
+    }
+    const currentCredits = normalizeCreditAmount(rawCredits);
+
+    // 3. Check existing unlock BEFORE deducting credits to prevent duplicate charges
+    const { data: existingUnlock, error: existingErr } = await supabase
+      .from('user_app_redemptions')
+      .select('id')
+      .eq('user_id', userId)
+      .eq('app_id', offer.id)
+      .maybeSingle();
+
+    if (!existingErr && existingUnlock) {
+      const localUserList = safeStorage.getJSON<string[]>(`ggd_redeemed_${userId}`, []);
+      if (!localUserList.includes(offer.id)) {
+        localUserList.push(offer.id);
+        safeStorage.setJSON(`ggd_redeemed_${userId}`, localUserList);
+      }
+      return {
+        success: true,
+        appLink: resolvedAppLink,
+        remainingCredits: currentCredits,
+        alreadyUnlocked: true,
+      };
+    }
+
+    // 4. Enforce authoritative credit sufficiency
+    if (authoritativeCost > 0 && currentCredits < authoritativeCost) {
+      throw new Error(
+        `Insufficient credits! This item requires ${formatCreditNumber(authoritativeCost)} credits, but you have ${formatCreditNumber(currentCredits)} credits.`
+      );
+    }
+
+    let remainingCredits = currentCredits;
+
+    // 5. Perform conditional deduction on profiles when cost > 0 so concurrent requests cannot overdraft
+    if (authoritativeCost > 0) {
+      const expectedRemaining = Math.max(
+        0,
+        Math.round((currentCredits - authoritativeCost) * 100) / 100
+      );
+
+      const { data: updatedProfile, error: deductErr } = await supabase
+        .from('profiles')
+        .update({ credits: expectedRemaining })
+        .eq('user_id', userId)
+        .gte('credits', authoritativeCost)
+        .select('credits')
+        .single();
+
+      if (deductErr || !updatedProfile) {
+        throw new Error(
+          'Credit deduction could not be verified. Your balance may have changed—please refresh and try again.'
+        );
+      }
+
+      remainingCredits = normalizeCreditAmount(updatedProfile.credits);
+    }
+
+    // 6. Record unlock in user_app_redemptions
+    const { error: insertErr } = await supabase
       .from('user_app_redemptions')
       .insert({
         user_id: userId,
         app_id: offer.id,
       });
-  }
 
-  // 4. Record detailed redemption log in app_settings (for admin & user audit)
-  try {
-    const logItem: UserRedemptionRecord = {
-      id: `red_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
-      offerId: offer.id,
-      offerTitle: offer.title,
-      type: offer.type,
-      network: offer.network,
-      creditCost: offer.credit_cost,
-      appLink: offer.app_link,
-      redeemedAt: new Date().toISOString(),
-      userId,
-      userEmail: profile.email || undefined,
+    if (insertErr) {
+      console.warn('Notice: Could not insert user_app_redemptions row:', insertErr.message);
+    }
+
+    // 7. Record detailed redemption log in app_settings & local storage (for admin & user audit)
+    try {
+      const logItem: UserRedemptionRecord = {
+        id: `red_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
+        offerId: offer.id,
+        offerTitle: resolvedTitle,
+        type: offer.type,
+        network: offer.network,
+        creditCost: authoritativeCost,
+        appLink: resolvedAppLink,
+        redeemedAt: new Date().toISOString(),
+        userId,
+        userEmail: profile.email || undefined,
+      };
+
+      const localUserList = safeStorage.getJSON<string[]>(`ggd_redeemed_${userId}`, []);
+      if (!localUserList.includes(offer.id)) {
+        localUserList.push(offer.id);
+        safeStorage.setJSON(`ggd_redeemed_${userId}`, localUserList);
+      }
+
+      const localHistory = safeStorage.getJSON<UserRedemptionRecord[]>(`ggd_redeem_history_${userId}`, []);
+      safeStorage.setJSON(`ggd_redeem_history_${userId}`, [logItem, ...localHistory]);
+
+      const currentLogsRes = await supabase
+        .from('app_settings')
+        .select('value')
+        .eq('key', REDEEM_LOGS_SETTINGS_KEY)
+        .maybeSingle();
+
+      let logs: UserRedemptionRecord[] = [];
+      if (currentLogsRes.data?.value) {
+        try { logs = JSON.parse(currentLogsRes.data.value); } catch {}
+      }
+      logs.unshift(logItem);
+      if (logs.length > 200) logs = logs.slice(0, 200);
+
+      await supabase.from('app_settings').upsert({
+        key: REDEEM_LOGS_SETTINGS_KEY,
+        value: JSON.stringify(logs),
+      }, { onConflict: 'key' });
+    } catch (err) {
+      console.warn('Notice: Log saving completed with local sync:', err);
+    }
+
+    if (typeof window !== 'undefined' && authoritativeCost > 0) {
+      window.dispatchEvent(
+        new CustomEvent(GGD_CREDITS_UPDATED_EVENT, {
+          detail: { userId, credits: remainingCredits },
+        })
+      );
+    }
+
+    return {
+      success: true,
+      appLink: resolvedAppLink,
+      remainingCredits,
     };
-
-    // Update local storage
-    const localUserList = safeStorage.getJSON<string[]>(`ggd_redeemed_${userId}`, []);
-    if (!localUserList.includes(offer.id)) {
-      localUserList.push(offer.id);
-      safeStorage.setJSON(`ggd_redeemed_${userId}`, localUserList);
-    }
-
-    const localHistory = safeStorage.getJSON<UserRedemptionRecord[]>(`ggd_redeem_history_${userId}`, []);
-    safeStorage.setJSON(`ggd_redeem_history_${userId}`, [logItem, ...localHistory]);
-
-    // Also push to platform logs in app_settings if possible
-    const currentLogsRes = await supabase
-      .from('app_settings')
-      .select('value')
-      .eq('key', REDEEM_LOGS_SETTINGS_KEY)
-      .maybeSingle();
-
-    let logs: UserRedemptionRecord[] = [];
-    if (currentLogsRes.data?.value) {
-      try { logs = JSON.parse(currentLogsRes.data.value); } catch {}
-    }
-    logs.unshift(logItem);
-    if (logs.length > 200) logs = logs.slice(0, 200);
-
-    await supabase.from('app_settings').upsert({
-      key: REDEEM_LOGS_SETTINGS_KEY,
-      value: JSON.stringify(logs),
-    }, { onConflict: 'key' });
-  } catch (err) {
-    console.warn('Notice: Log saving completed with local sync:', err);
+  } finally {
+    activeRedemptions.delete(lockKey);
   }
-
-  return {
-    success: true,
-    appLink: offer.app_link,
-    remainingCredits,
-  };
 }
 
 /**

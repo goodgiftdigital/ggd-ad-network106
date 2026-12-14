@@ -26,6 +26,7 @@ import {
   syncAiChatHistoryToFirebase,
 } from '@/services/firebaseMediaService';
 import { ensureFirebaseAuth, getFirebaseEnvironmentInfo } from '@/lib/firebase';
+import { callGgdAiGateway } from '@/lib/ggdAiGateway';
 
 export interface ChatMessage {
   id: string;
@@ -467,25 +468,18 @@ FIREBASE MEDIA LIBRARY:
           }));
 
       try {
-        const apiResp = await fetch('/api/vixora', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            action: functionDeclarations.length > 0 ? 'agent' : 'assistant',
-            model: selectedModel,
-            contents: historyTurns,
-            systemInstruction,
-            functionDeclarations,
-          }),
-          signal: currentController.signal,
-        });
+        const { data } = await callGgdAiGateway<any>({
+          feature: 'vixora_chat',
+          action: functionDeclarations.length > 0 ? 'agent' : 'assistant',
+          model: selectedModel,
+          contents: historyTurns,
+          systemInstruction,
+          functionDeclarations,
+        }, { signal: currentController.signal });
 
         if (currentController.signal.aborted) return;
 
-        const data = await apiResp.json().catch(() => null);
-        if (data?.missingKey || apiResp.status === 503) {
-          missingKeyError = data?.error || 'Vixora AI requires GEMINI_API_KEY to be configured on the server environment.';
-        } else if (apiResp.ok && data?.ok) {
+        if (data?.ok) {
           responseText = formatLegacyDirectResponse(data.text || '');
 
           if (Array.isArray(data.functionCalls) && data.functionCalls.length > 0) {
@@ -545,24 +539,17 @@ FIREBASE MEDIA LIBRARY:
                     }
                   ];
 
-                  const secondResp = await fetch('/api/vixora', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                      action: 'agent',
-                      model: selectedModel,
-                      contents: secondPassTurns,
-                      systemInstruction,
-                      functionDeclarations,
-                    }),
-                    signal: currentController.signal,
-                  });
+                  const { data: secondData } = await callGgdAiGateway<any>({
+                    feature: 'vixora_chat',
+                    action: 'agent',
+                    model: selectedModel,
+                    contents: secondPassTurns,
+                    systemInstruction,
+                    functionDeclarations,
+                  }, { signal: currentController.signal });
 
-                  if (secondResp.ok) {
-                    const secondData = await secondResp.json().catch(() => null);
-                    if (secondData?.text) {
-                      responseText = formatLegacyDirectResponse(secondData.text);
-                    }
+                  if (secondData?.text) {
+                    responseText = formatLegacyDirectResponse(secondData.text);
                   }
                 } catch {
                   if (!responseText) {
@@ -578,7 +565,12 @@ FIREBASE MEDIA LIBRARY:
           }
         }
       } catch (fetchErr) {
-        console.warn("Server /api/vixora agent request warning:", fetchErr);
+        if (!currentController.signal.aborted) {
+          missingKeyError = fetchErr instanceof Error
+            ? fetchErr.message
+            : 'GGD AI could not respond. Please try again.';
+          console.warn("GGD AI Gateway request warning:", fetchErr);
+        }
       }
 
       if (currentController.signal.aborted) return;
@@ -791,7 +783,7 @@ FIREBASE MEDIA LIBRARY:
           actionBadgeText = '⚡ Server-Side AI Active';
           responseText = `All Vixora AI calls run securely on the server using the ${getVixoraModelOption(selectedModel).label} model with Firebase Storage & Firestore connected. You can switch between Gemini and Gemma models right from the chat header.`;
         } else if (missingKeyError) {
-          actionBadgeText = '⚠️ Server Setup Required (GEMINI_API_KEY)';
+          actionBadgeText = '⚠️ GGD AI Gateway Unavailable';
           responseText = missingKeyError;
         } else {
           responseText = "Ready to assist! Ask me anything, browse existing background music, check your GGD account, draft ad copy, or create a banner advert or flyer.";
@@ -1974,7 +1966,7 @@ on>
             )}
           </form>
           <p className="text-[8.5px] text-slate-500 font-semibold text-center mt-1.5 hidden sm:block">
-            Powered server-side by {getVixoraModelOption(selectedModel).label} via /api/vixora.
+            Powered server-side by {getVixoraModelOption(selectedModel).label} through the GGD AI Gateway.
           </p>
         </div>
 

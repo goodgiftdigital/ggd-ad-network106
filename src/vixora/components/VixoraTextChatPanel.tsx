@@ -1091,7 +1091,7 @@ FIREBASE MEDIA LIBRARY:
               ⚡ GGD Banners
             </span>
             <span className="px-2 py-0.5 rounded-md bg-orange-500/15 border border-orange-500/30 text-orange-300 shrink-0">
-              🎙️ Brand Jingles
+              📝 Ad Scripts
             </span>
             <span className="px-2 py-0.5 rounded-md bg-pink-500/15 border border-pink-500/30 text-pink-300 shrink-0">
               🎵 Background Music

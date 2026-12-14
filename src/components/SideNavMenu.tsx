@@ -76,7 +76,7 @@ const SideNavMenu = ({ activeTab, onTabChange, isBusiness, isSyndicate, isAdmin,
     ...(isEnabled('promotional_content') && isEnabled('nav_promo') ? [{ id: 'promo', icon: Megaphone, label: 'Promo Flyers' }] : []),
     ...(isEnabled('link_shortener') && isEnabled('nav_smart_links') ? [{ id: 'smart-links', icon: Link2, label: 'Smart Links' }] : []),
     ...(isEnabled('brand_jingle_studio') && isEnabled('nav_jingle_studio') ? [{ id: 'jingle-studio', icon: Music, label: 'Jingle Studio' }] : []),
-    ...(isEnabled('marketing_apps_marketplace') && isEnabled('nav_marketplace') ? [{ id: 'marketplace', icon: Store, label: 'Marketing Tools' }] : []),
+    ...(isEnabled('marketing_apps_marketplace') && isEnabled('nav_marketplace') ? [{ id: 'marketplace', icon: Store, label: 'Digital Products' }] : []),
     ...(isEnabled('business_directory') && isEnabled('nav_directory') ? [{ id: 'directory', icon: Building2, label: 'Business Directory' }] : []),
     ...((isPremium || isAdmin) && isEnabled('api_keys') && isEnabled('nav_api_keys') ? [{ id: 'api-keys', icon: Key, label: 'API Keys' }] : []),
   ];

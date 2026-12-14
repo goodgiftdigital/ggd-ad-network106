@@ -3,7 +3,10 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { ExternalLink, Gift, Lock, Sparkles, Check, ArrowRight, Link2, Grid, Bot, Search, Music } from "lucide-react";
+import {
+  ExternalLink, Gift, Lock, Sparkles, Check, ArrowRight, Link2, Grid, Bot,
+  Search, Music, Play, Images, CheckCircle2, Eye
+} from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import LinkShortener from "@/components/LinkShortener";
@@ -11,6 +14,12 @@ import NaijaScriptWriter from "@/components/NaijaScriptWriter";
 import { useFeatureToggles } from "@/hooks/useFeatureToggles";
 import { VIXORA_TOOLS_REGISTRY } from "@/vixora/services/vixoraToolsRegistry";
 import BrandJingleStudio from "@/components/BrandJingleStudio";
+import {
+  EnrichedMarketingApp,
+  fetchMarketingAppsBundle,
+  getMarketingAppPath,
+} from "@/lib/marketingApps";
+import { getUserRedeemedOfferIds, redeemOfferWithCredits } from "@/services/redeemMarketplaceService";
 
 interface MarketingAppsMarketplaceProps {
   pagePlacement?: 'marketplace' | 'landing' | 'dashboard' | 'directory';
@@ -42,7 +51,7 @@ const MarketingAppsMarketplace: React.FC<MarketingAppsMarketplaceProps> = ({
   });
   const [vixoraSearch, setVixoraSearch] = useState('');
   const [vixoraCategory, setVixoraCategory] = useState('all');
-  const [apps, setApps] = useState<any[]>([]);
+  const [apps, setApps] = useState<EnrichedMarketingApp[]>([]);
   const [redeemed, setRedeemed] = useState<string[]>([]);
   const [credits, setCredits] = useState(0);
   const [currentUser, setCurrentUser] = useState<any>(null);
@@ -73,56 +82,39 @@ const MarketingAppsMarketplace: React.FC<MarketingAppsMarketplaceProps> = ({
 
   const fetchData = async () => {
     setLoading(true);
-    const [appsRes, placementsRes] = await Promise.all([
-      supabase.from('marketing_apps').select('*').eq('is_active', true).order('sort_order', { ascending: true }),
-      supabase.from('app_settings').select('value').eq('key', 'marketing_apps_placements').maybeSingle(),
-    ]);
+    try {
+      const { apps: allApps } = await fetchMarketingAppsBundle({ activeOnly: true });
 
-    let placementsMap: Record<string, string[]> = {};
-    if (placementsRes.data?.value) {
-      try {
-        placementsMap = JSON.parse(placementsRes.data.value);
-      } catch {
-        placementsMap = {};
+      const filteredApps = allApps.filter(app => {
+        const appPlacements = app.placements || ['marketplace', 'landing'];
+        if (pagePlacement === 'marketplace') {
+          return appPlacements.includes('marketplace') || appPlacements.includes('all');
+        }
+        return appPlacements.includes(pagePlacement) || appPlacements.includes('all');
+      });
+
+      setApps(maxDisplay ? filteredApps.slice(0, maxDisplay) : filteredApps);
+
+      const { data: { user } } = await supabase.auth.getUser();
+      setCurrentUser(user || null);
+      if (user) {
+        const [redeemedIds, profileRes] = await Promise.all([
+          getUserRedeemedOfferIds(user.id),
+          supabase.from('profiles').select('credits').eq('user_id', user.id).maybeSingle(),
+        ]);
+        setRedeemed(redeemedIds);
+        if (profileRes.data) setCredits(profileRes.data.credits || 0);
       }
+    } finally {
+      setLoading(false);
     }
-
-    const allApps = appsRes.data || [];
-
-    // Filter apps based on pagePlacement and guarantee airtime/data redeem offers NEVER appear in marketing tools
-    const filteredApps = allApps.filter(app => {
-      const appPlacements = placementsMap[app.id] || ['marketplace', 'landing'];
-      if (
-        appPlacements.includes('airtime_data_redeem') ||
-        appPlacements.includes('redeem_marketplace') ||
-        appPlacements.includes('airtime_redeem') ||
-        appPlacements.includes('data_redeem')
-      ) {
-        return false;
-      }
-      if (pagePlacement === 'marketplace') {
-        return appPlacements.includes('marketplace') || appPlacements.includes('all');
-      }
-      return appPlacements.includes(pagePlacement) || appPlacements.includes('all');
-    });
-
-    setApps(maxDisplay ? filteredApps.slice(0, maxDisplay) : filteredApps);
-
-    const { data: { user } } = await supabase.auth.getUser();
-    setCurrentUser(user || null);
-    if (user) {
-      const { data: redemptions } = await supabase.from('user_app_redemptions').select('app_id').eq('user_id', user.id);
-      setRedeemed((redemptions || []).map(r => r.app_id));
-      const { data: profile } = await supabase.from('profiles').select('credits').eq('user_id', user.id).single();
-      if (profile) setCredits(profile.credits || 0);
-    }
-    setLoading(false);
   };
 
-  const handleAppClick = async (app: any) => {
+  const handleAppClick = async (app: EnrichedMarketingApp, e?: React.MouseEvent) => {
+    e?.stopPropagation();
     // If free, anyone can open immediately!
     if (app.is_free) {
-      window.open(app.app_link, '_blank');
+      window.open(app.app_link, '_blank', 'noopener,noreferrer');
       return;
     }
 
@@ -138,36 +130,39 @@ const MarketingAppsMarketplace: React.FC<MarketingAppsMarketplaceProps> = ({
 
     // Already redeemed?
     if (redeemed.includes(app.id)) {
-      window.open(app.app_link, '_blank');
+      window.open(app.app_link, '_blank', 'noopener,noreferrer');
       return;
     }
 
-    // Check credits
-    if (credits < app.credit_cost) {
-      toast.error(`Need ${app.credit_cost} credits to unlock. You have ${credits} credits.`);
+    const cost = Number(app.credit_cost) || 0;
+    if (credits < cost) {
+      toast.error(`Need ${cost} credits to unlock. You have ${credits} credits.`);
       return;
     }
 
-    // Deduct credits and redeem
-    const { error: creditError } = await supabase
-      .from('profiles')
-      .update({ credits: credits - app.credit_cost })
-      .eq('user_id', currentUser.id);
+    try {
+      const res = await redeemOfferWithCredits(currentUser.id, {
+        id: app.id,
+        title: app.title,
+        description: app.description || '',
+        app_link: app.app_link,
+        image_url: app.image_url || undefined,
+        credit_cost: cost,
+        is_free: false,
+        is_active: true,
+        sort_order: Number(app.sort_order) || 0,
+        type: 'marketing_app',
+        network: 'all',
+        denomination: app.sales_badge || 'Marketing App',
+      });
 
-    if (creditError) {
-      toast.error('Failed to deduct credits');
-      return;
+      setCredits(res.remainingCredits);
+      setRedeemed(prev => Array.from(new Set([...prev, app.id])));
+      toast.success('App unlocked successfully!');
+      window.open(app.app_link, '_blank', 'noopener,noreferrer');
+    } catch (err: any) {
+      toast.error(err?.message || 'Failed to unlock app');
     }
-
-    await supabase.from('user_app_redemptions').insert({
-      user_id: currentUser.id,
-      app_id: app.id,
-    });
-
-    setCredits(prev => prev - app.credit_cost);
-    setRedeemed(prev => [...prev, app.id]);
-    toast.success('🎉 App unlocked successfully!');
-    window.open(app.app_link, '_blank');
   };
 
   if (loading) {
@@ -448,72 +443,154 @@ const MarketingAppsMarketplace: React.FC<MarketingAppsMarketplaceProps> = ({
             </div>
           )}
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
             {apps.map(app => {
               const isRedeemed = redeemed.includes(app.id);
+              const detailPath = getMarketingAppPath(app.id);
+              const photoCount = app.gallery_images.length;
+              const hasVideo = Boolean(app.youtube_video_id);
+
               return (
                 <Card
                   key={app.id}
-                  className="overflow-hidden border shadow-md hover:shadow-xl transition-all duration-300 flex flex-col justify-between group bg-card"
+                  onClick={() => navigate(detailPath)}
+                  className="overflow-hidden border border-border/80 rounded-2xl shadow-sm hover:shadow-xl hover:-translate-y-0.5 hover:border-orange-500/50 transition-all duration-200 flex flex-col justify-between group bg-card cursor-pointer"
                 >
                   <div>
-                    <div className="relative h-36 bg-gradient-to-br from-purple-600/30 via-indigo-600/20 to-neutral-900 overflow-hidden">
+                    {/* Top Visual Stage */}
+                    <div className="relative aspect-[16/10] bg-gradient-to-br from-slate-900 via-zinc-900 to-neutral-900 overflow-hidden">
                       {app.image_url ? (
                         <img
                           loading="lazy"
                           src={app.image_url}
                           alt={app.title}
+                          referrerPolicy="no-referrer"
+                          className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                        />
+                      ) : app.youtube_thumbnail_url ? (
+                        <img
+                          loading="lazy"
+                          src={app.youtube_thumbnail_url}
+                          alt={app.title}
+                          referrerPolicy="no-referrer"
                           className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                         />
                       ) : (
-                        <div className="w-full h-full flex items-center justify-center bg-gradient-to-br from-indigo-500/20 to-purple-600/30">
-                          <Sparkles className="h-10 w-10 text-indigo-400 opacity-60" />
+                        <div className="w-full h-full flex items-center justify-center bg-gradient-to-br from-indigo-600/25 via-purple-600/20 to-orange-500/20">
+                          <Sparkles className="h-11 w-11 text-orange-400 opacity-80" />
                         </div>
                       )}
 
-                      <div className="absolute top-2.5 right-2.5">
-                        <Badge className={app.is_free ? 'bg-emerald-500 text-white font-bold text-[10px] shadow' : 'bg-purple-600 text-white font-bold text-[10px] shadow'}>
-                          {app.is_free ? 'FREE TOOL' : `${app.credit_cost} CREDITS`}
-                        </Badge>
+                      <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/15 to-transparent pointer-events-none" />
+
+                      {/* Single top-right price/access tag */}
+                      <div className="absolute top-3 right-3">
+                        <span
+                          className={`inline-flex items-center px-2.5 py-1 rounded-lg text-[10px] font-black tracking-wide uppercase tabular-nums shadow-md ${
+                            isRedeemed
+                              ? 'bg-emerald-600 text-white'
+                              : app.is_free
+                              ? 'bg-emerald-600 text-white'
+                              : 'bg-zinc-950/90 text-amber-300 border border-amber-400/35'
+                          }`}
+                        >
+                          {isRedeemed ? 'UNLOCKED' : app.is_free ? 'FREE TOOL' : `${app.credit_cost} CREDITS`}
+                        </span>
                       </div>
+
+                      {/* Subtle bottom-left media & gallery summary */}
+                      {(hasVideo || photoCount > 1) && (
+                        <div className="absolute bottom-2.5 left-3 flex items-center gap-2 text-[10px] font-bold text-white/95">
+                          {hasVideo && (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-black/65 backdrop-blur-sm border border-white/15">
+                              <Play className="h-2.5 w-2.5 fill-red-500 text-red-500" />
+                              Video Demo
+                            </span>
+                          )}
+                          {photoCount > 1 && (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-black/65 backdrop-blur-sm border border-white/15 tabular-nums">
+                              <Images className="h-2.5 w-2.5 text-amber-300" />
+                              {photoCount} Photos
+                            </span>
+                          )}
+                        </div>
+                      )}
                     </div>
 
-                    <CardContent className="p-4 space-y-2">
-                      <h3 className="text-sm font-black text-foreground group-hover:text-orange-500 transition-colors truncate">
-                        {app.title}
-                      </h3>
-                      {app.description && (
-                        <p className="text-xs text-muted-foreground line-clamp-2 leading-relaxed">
-                          {app.description}
+                    {/* Persuasive Copy Content */}
+                    <CardContent className="p-4 space-y-2.5">
+                      <div className="space-y-1">
+                        <p className="text-[11px] font-bold uppercase tracking-wider text-orange-600 dark:text-orange-400 truncate">
+                          {app.sales_badge}
                         </p>
+                        <h3 className="text-base font-extrabold text-foreground group-hover:text-orange-600 dark:group-hover:text-orange-400 transition-colors leading-snug line-clamp-1 [text-wrap:balance]">
+                          {app.title}
+                        </h3>
+                        <p className="text-xs text-muted-foreground line-clamp-2 leading-relaxed">
+                          {app.sales_subheadline}
+                        </p>
+                      </div>
+
+                      {app.sales_highlights.length > 0 && (
+                        <ul className="space-y-1 pt-1 border-t border-border/50">
+                          {app.sales_highlights.slice(0, 2).map((item, idx) => (
+                            <li key={idx} className="flex items-start gap-1.5 text-[11px] text-foreground/85 leading-snug">
+                              <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
+                              <span className="line-clamp-1">{item}</span>
+                            </li>
+                          ))}
+                        </ul>
                       )}
                     </CardContent>
                   </div>
 
-                  <div className="p-4 pt-0">
+                  {/* Card Action Bar */}
+                  <div className="px-4 pb-4 pt-1 flex items-center gap-2">
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        navigate(detailPath);
+                      }}
+                      className="h-9 px-3 rounded-xl text-xs font-bold border-border/80 hover:border-orange-500/50 hover:bg-orange-500/5 gap-1.5 shrink-0 cursor-pointer"
+                    >
+                      <Eye className="h-3.5 w-3.5 text-orange-500" />
+                      <span>Details</span>
+                    </Button>
+
                     {isRedeemed ? (
                       <Button
+                        type="button"
                         size="sm"
-                        className="w-full text-xs h-9 bg-gradient-to-r from-emerald-500 to-green-600 hover:from-emerald-600 hover:to-green-700 text-white font-bold rounded-xl gap-1.5 shadow"
-                        onClick={() => handleAppClick(app)}
+                        className="flex-1 text-xs h-9 bg-gradient-to-r from-emerald-600 to-green-600 hover:from-emerald-700 hover:to-green-700 text-white font-bold rounded-xl gap-1.5 shadow-sm cursor-pointer"
+                        onClick={(e) => handleAppClick(app, e)}
                       >
-                        <ExternalLink className="h-3.5 w-3.5" /> Open App <Check className="h-3.5 w-3.5 ml-auto" />
+                        <ExternalLink className="h-3.5 w-3.5" />
+                        <span>Open App</span>
+                        <Check className="h-3.5 w-3.5 ml-auto" />
                       </Button>
                     ) : app.is_free ? (
                       <Button
+                        type="button"
                         size="sm"
-                        className="w-full text-xs h-9 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-bold rounded-xl gap-1.5 shadow"
-                        onClick={() => handleAppClick(app)}
+                        className="flex-1 text-xs h-9 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-bold rounded-xl gap-1.5 shadow-sm cursor-pointer"
+                        onClick={(e) => handleAppClick(app, e)}
                       >
-                        <Gift className="h-3.5 w-3.5" /> Launch Free App <ArrowRight className="h-3.5 w-3.5 ml-auto" />
+                        <Gift className="h-3.5 w-3.5" />
+                        <span>Launch Free</span>
+                        <ArrowRight className="h-3.5 w-3.5 ml-auto" />
                       </Button>
                     ) : (
                       <Button
+                        type="button"
                         size="sm"
-                        className="w-full text-xs h-9 bg-gradient-to-r from-purple-600 to-pink-600 hover:from-purple-500 hover:to-pink-500 text-white font-bold rounded-xl gap-1.5 shadow"
-                        onClick={() => handleAppClick(app)}
+                        className="flex-1 text-xs h-9 bg-gradient-to-r from-orange-500 to-red-600 hover:from-orange-600 hover:to-red-700 text-white font-bold rounded-xl gap-1.5 shadow-sm tabular-nums cursor-pointer"
+                        onClick={(e) => handleAppClick(app, e)}
                       >
-                        <Lock className="h-3.5 w-3.5" /> Unlock with {app.credit_cost} Credits
+                        <Lock className="h-3.5 w-3.5" />
+                        <span>Unlock · {app.credit_cost} cr</span>
                       </Button>
                     )}
                   </div>

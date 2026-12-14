@@ -59,6 +59,7 @@ const RedirectPage = lazyWithRetry(() => import("./pages/RedirectPage"), "Redire
 const SyndicateRegister = lazyWithRetry(() => import("./pages/SyndicateRegister"), "SyndicateRegister");
 const SharePreviewPage = lazyWithRetry(() => import("./pages/SharePreviewPage"), "SharePreviewPage");
 const ProductDetailPage = lazyWithRetry(() => import("./pages/ProductDetailPage"), "ProductDetailPage");
+const MarketingAppDetailPage = lazyWithRetry(() => import("./pages/MarketingAppDetailPage"), "MarketingAppDetailPage");
 const IndustryPage = lazyWithRetry(() => import("./pages/IndustryPage"), "IndustryPage");
 const NotificationsDedicatedPage = lazyWithRetry(() => import("./pages/NotificationsDedicatedPage"), "NotificationsDedicatedPage");
 const GuideDedicatedPage = lazyWithRetry(() => import("./pages/GuideDedicatedPage"), "GuideDedicatedPage");
@@ -171,6 +172,10 @@ const App = () => (
                 <Route
                   path="/product/:id"
                   element={<FeatureRoute feature="products_services" element={<ProductDetailPage />} />}
+                />
+                <Route
+                  path="/marketing-app/:id"
+                  element={<FeatureRoute feature="marketing_apps_marketplace" element={<MarketingAppDetailPage />} />}
                 />
 
                 {/* Smart Links */}

@@ -33,6 +33,7 @@ import { playRedeemSound } from "@/utils/redeemSound";
 import { notifyAdminsSystemUpdate } from "@/services/adminNotificationHelper";
 import { DEFAULT_RATES, getConversionRates, gggToEco, ecoToNaira, type ConversionRates } from "@/utils/conversionRates";
 import { Label } from "@/components/ui/label";
+import { getMarketingAppPath } from "@/lib/marketingApps";
 
 interface CreditRedeemAirtimeProps {
   currentCredits?: number;
@@ -440,7 +441,14 @@ export const CreditRedeemAirtime: React.FC<CreditRedeemAirtimeProps> = ({
         }`}
       >
         {/* LAYER 1: Top Visual Header Stage */}
-        <div className="relative h-24 sm:h-32 overflow-hidden bg-slate-900">
+        <div
+          onClick={() => {
+            if (offer.type === 'marketing_app') {
+              navigate(getMarketingAppPath(offer.id));
+            }
+          }}
+          className={`relative h-24 sm:h-32 overflow-hidden bg-slate-900 ${offer.type === 'marketing_app' ? 'cursor-pointer' : ''}`}
+        >
           {offer.image_url ? (
             <>
               <img
@@ -503,11 +511,18 @@ export const CreditRedeemAirtime: React.FC<CreditRedeemAirtimeProps> = ({
 
         {/* LAYER 2: Card Details & Redeem Action Body */}
         <div className="p-2.5 sm:p-4 flex-1 flex flex-col justify-between gap-2.5">
-          <div className="space-y-1">
+          <div
+            onClick={() => {
+              if (offer.type === 'marketing_app') {
+                navigate(getMarketingAppPath(offer.id));
+              }
+            }}
+            className={`space-y-1 ${offer.type === 'marketing_app' ? 'cursor-pointer' : ''}`}
+          >
             <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground truncate">
               {eyebrowText}
             </p>
-            <h3 className="font-black text-xs sm:text-sm text-foreground line-clamp-2 leading-snug">
+            <h3 className={`font-black text-xs sm:text-sm text-foreground line-clamp-2 leading-snug ${offer.type === 'marketing_app' ? 'group-hover:text-orange-600 transition-colors' : ''}`}>
               {offer.title}
             </h3>
             <p className="text-[11px] sm:text-xs text-muted-foreground line-clamp-2 leading-relaxed">

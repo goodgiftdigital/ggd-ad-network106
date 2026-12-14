@@ -4,11 +4,14 @@ import path from "path";
 import { componentTagger } from "lovable-tagger";
 
 // https://vitejs.dev/config/
-export default defineConfig(({ mode }) => ({
+export default defineConfig(({ mode }) => {
+  const disableHmr = Boolean(process.env.APPLET_ID || process.env.DISABLE_HMR === 'true');
+  return {
   server: {
     host: "0.0.0.0",
     port: 3000,
-    hmr: {
+    ws: !disableHmr,
+    hmr: disableHmr ? false : {
       overlay: false,
     },
   },
@@ -85,4 +88,5 @@ export default defineConfig(({ mode }) => ({
       "next-themes",
     ],
   },
-}));
+  };
+});

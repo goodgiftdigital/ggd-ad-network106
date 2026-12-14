@@ -67,6 +67,7 @@ const LandingPage = ({ onGetStarted }: LandingPageProps) => {
   const [verifiedWhatsappReach, setVerifiedWhatsappReach] = useState<number | null>(null);
   const [searchEnabled, setSearchEnabled] = useState(true);
   const [howItWorksTab, setHowItWorksTab] = useState<'business' | 'earners'>('business');
+  const whatsappPositioning = false;
 
   // Rotate through every Nigerian state and the FCT in the hero headline.
   const nigerianStates = [
@@ -120,7 +121,7 @@ const LandingPage = ({ onGetStarted }: LandingPageProps) => {
     supabase.from('app_settings').select('value').eq('key', 'landing_search_enabled').maybeSingle()
       .then(({ data }) => { if (data?.value === 'false') setSearchEnabled(false); });
 
-    if (false) {
+    if (whatsappPositioning) {
       // When WhatsApp positioning is ON, query ONLY real verified WhatsApp reach from approved syndicate submissions/assignments
       const fetchWhatsappReach = async () => {
         try {
@@ -183,7 +184,7 @@ const LandingPage = ({ onGetStarted }: LandingPageProps) => {
       };
       fetchStats();
     }
-  }, [false]);
+  }, [whatsappPositioning]);
 
   const scrollTo = (id: string) => {
     setMenuOpen(false);
@@ -209,7 +210,7 @@ const LandingPage = ({ onGetStarted }: LandingPageProps) => {
   const featureWalletImage = getImage('feature_wallet');
   const featureMarketplaceImage = getImage('feature_marketplace');
 
-  const navItems = false
+  const navItems = whatsappPositioning
     ? [
         { id: 'why-us', label: 'Why GGD' },
         { id: 'how-it-works', label: 'How It Works' },
@@ -362,7 +363,7 @@ const LandingPage = ({ onGetStarted }: LandingPageProps) => {
               onClick={onGetStarted}
               className="h-10 bg-[#e67e22] hover:bg-[#d35400] text-white font-bold px-5 rounded-xl shadow-md shadow-[#e67e22]/25 transition-all cursor-pointer"
             >
-              {false ? "Start My Campaign" : "Get Started"}
+              {whatsappPositioning ? "Start My Campaign" : "Get Started"}
             </Button>
           </div>
 
@@ -373,7 +374,7 @@ const LandingPage = ({ onGetStarted }: LandingPageProps) => {
               onClick={onGetStarted}
               className="h-10 px-3.5 bg-[#e67e22] hover:bg-[#d35400] text-white text-xs font-bold rounded-xl shadow-md shadow-[#e67e22]/25 cursor-pointer"
             >
-              {false ? "Start Campaign" : "Get Started"}
+              {whatsappPositioning ? "Start Campaign" : "Get Started"}
             </Button>
             <button
               type="button"
@@ -435,7 +436,7 @@ const LandingPage = ({ onGetStarted }: LandingPageProps) => {
                     onClick={() => { setMenuOpen(false); onGetStarted(); }}
                     className="w-full min-h-[48px] bg-[#e67e22] hover:bg-[#d35400] text-white text-sm font-bold rounded-xl shadow-lg cursor-pointer"
                   >
-                    {false ? "Start Campaign" : "Get Started"}
+                    {whatsappPositioning ? "Start Campaign" : "Get Started"}
                   </Button>
                 </div>
               </div>
@@ -449,7 +450,7 @@ const LandingPage = ({ onGetStarted }: LandingPageProps) => {
         <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top,rgba(230,126,34,0.13),transparent_65%)] pointer-events-none" />
 
         <div className="container mx-auto px-4 sm:px-6 max-w-6xl relative z-10">
-          {!false && searchEnabled && (
+          {!whatsappPositioning && searchEnabled && (
             <div className="mb-7 sm:mb-10">
               <GlobalSearchBar />
             </div>
@@ -760,7 +761,7 @@ const LandingPage = ({ onGetStarted }: LandingPageProps) => {
       </section>
 
       {/* Stats Bar */}
-      {false ? (
+      {whatsappPositioning ? (
         (verifiedWhatsappReach !== null && verifiedWhatsappReach > 0) ? (
           <div className="border-b border-white/[0.07] bg-[#101012]">
             <div className="container mx-auto px-4 sm:px-6 max-w-6xl py-8 sm:py-10" ref={statsRef}>
@@ -797,7 +798,7 @@ const LandingPage = ({ onGetStarted }: LandingPageProps) => {
 
       {/* Features Section */}
       <div id="why-us" className="container mx-auto px-4 sm:px-6 max-w-6xl py-14 sm:py-20">
-        {false ? (
+        {whatsappPositioning ? (
           <div className="space-y-10 sm:space-y-12">
             <div className="text-center space-y-2.5">
               <p className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-[0.16em] text-[#f39c12]">
@@ -913,7 +914,7 @@ const LandingPage = ({ onGetStarted }: LandingPageProps) => {
           <h2 className="text-2xl sm:text-3xl md:text-4xl font-extrabold text-white [text-wrap:balance]">How It Works</h2>
           <p className="text-gray-300 max-w-2xl mx-auto text-sm sm:text-base leading-relaxed">
             {howItWorksTab === 'business'
-              ? (false
+              ? (whatsappPositioning
                   ? "Select your target location, deploy vetted promoters, verify proof, and review campaign metrics."
                   : "Introduce your business, choose how to promote it, reach relevant audiences and build visibility over time.")
               : "Explore available tasks and promotional opportunities, complete their requirements and earn eligible GGG Credits or campaign rewards."}
@@ -960,7 +961,7 @@ const LandingPage = ({ onGetStarted }: LandingPageProps) => {
 
         {howItWorksTab === 'business' ? (
           <div className="space-y-10">
-            {false ? (
+            {whatsappPositioning ? (
               /* 4 Responsive Step Cards with Commercial Photography */
               <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-5 sm:gap-6">
                 {[
@@ -1078,7 +1079,7 @@ const LandingPage = ({ onGetStarted }: LandingPageProps) => {
                 size="lg"
                 className="w-full sm:w-auto min-h-[52px] bg-[#e67e22] hover:bg-[#d35400] text-white px-8 text-base font-bold shadow-lg shadow-[#e67e22]/25 rounded-2xl transition-all cursor-pointer"
               >
-                {false ? "Launch WhatsApp Campaign" : "Advertise Your Business"} <ArrowRight className="ml-2 h-5 w-5" />
+                {whatsappPositioning ? "Launch WhatsApp Campaign" : "Advertise Your Business"} <ArrowRight className="ml-2 h-5 w-5" />
               </Button>
             </div>
           </div>
@@ -1220,7 +1221,7 @@ const LandingPage = ({ onGetStarted }: LandingPageProps) => {
           </div>
 
           {/* Card 2: Managed Promoter Team */}
-          {false && (
+          {whatsappPositioning && (
           <div className="bg-[#171c19] border border-white/[0.09] rounded-3xl p-6 sm:p-10 overflow-hidden shadow-xl">
             <div className="grid lg:grid-cols-12 gap-8 lg:gap-12 items-center">
               <div className="lg:col-span-6 order-2 lg:order-1">
@@ -1268,8 +1269,8 @@ const LandingPage = ({ onGetStarted }: LandingPageProps) => {
         </div>
       )}
 
-      {/* Hidden when false is ON: Marketing Apps Marketplace */}
-      {!false && isEnabled('marketing_apps_marketplace') && (
+      {/* Marketing Apps Marketplace */}
+      {!whatsappPositioning && isEnabled('marketing_apps_marketplace') && (
         <section id="marketing-apps" className="py-14 sm:py-20 bg-[#141418] border-y border-white/[0.07]">
           <div className="container mx-auto px-4 sm:px-6 max-w-6xl">
             <MarketingAppsMarketplace
@@ -1282,8 +1283,8 @@ const LandingPage = ({ onGetStarted }: LandingPageProps) => {
         </section>
       )}
 
-      {/* Hidden when false is ON: For Businesses Section */}
-      {!false && (
+      {/* For Businesses Section */}
+      {!whatsappPositioning && (
         <div id="business" className="container mx-auto px-4 sm:px-6 max-w-6xl py-14 sm:py-20">
           <Card className="bg-[#161a24] border-blue-500/20 rounded-3xl max-w-5xl mx-auto overflow-hidden shadow-xl">
             <CardContent className="p-6 sm:p-10 md:p-12 space-y-8 relative">
@@ -1367,8 +1368,8 @@ const LandingPage = ({ onGetStarted }: LandingPageProps) => {
         </div>
       )}
 
-      {/* Hidden when false is ON: Promote & Earn Section */}
-      {!false && (
+      {/* Promote & Earn Section */}
+      {!whatsappPositioning && (
         <div id="promote-earn" className="container mx-auto px-4 sm:px-6 max-w-6xl py-14 sm:py-20">
           <div className="text-center mb-10 sm:mb-12 space-y-2.5">
             <p className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-[0.16em] text-[#f39c12]">
@@ -1479,8 +1480,8 @@ const LandingPage = ({ onGetStarted }: LandingPageProps) => {
         </div>
       )}
 
-      {/* Hidden when false is ON: AI Content Section */}
-      {!false && isEnabled('blog_creator') && (
+      {/* AI Content Section */}
+      {!whatsappPositioning && isEnabled('blog_creator') && (
         <div id="content-ai" className="container mx-auto px-4 sm:px-6 max-w-6xl py-14 sm:py-20">
           <Card className="bg-[#181521] border-purple-500/25 rounded-3xl max-w-5xl mx-auto overflow-hidden shadow-xl">
             <CardContent className="p-6 sm:p-10 md:p-12 space-y-6 relative">
@@ -1550,7 +1551,7 @@ const LandingPage = ({ onGetStarted }: LandingPageProps) => {
       <AdNetworkFAQ
         id="faq"
         variant="dark"
-        false={false}
+        whatsappPositioning={whatsappPositioning}
         onGetStarted={onGetStarted}
         onContactSupport={() => {
           if (waGroupLink) {
@@ -1643,16 +1644,16 @@ const LandingPage = ({ onGetStarted }: LandingPageProps) => {
 
           <div className="relative z-10 px-6 py-10 sm:p-12 md:p-16 text-center max-w-3xl mx-auto space-y-6">
             <h2 className="text-2xl sm:text-4xl md:text-5xl font-extrabold text-white leading-tight [text-wrap:balance]">
-              {false ? "Ready to Get Customers Messaging You?" : "Ready to Grow Your Business?"}
+              {whatsappPositioning ? "Ready to Get Customers Messaging You?" : "Ready to Grow Your Business?"}
             </h2>
             <p className="text-gray-200 text-sm sm:text-base md:text-lg leading-relaxed">
-              {false
+              {whatsappPositioning
                 ? "Pick your target state, set your campaign budget, and our managed promoter team will handle the posting."
                 : "Connect with a network that helps businesses reach people and gives everyday influence room to count. Everyone Has Influence. Every Business Deserves Visibility. Every Connection Counts."}
             </p>
             <div className="flex flex-col sm:flex-row gap-3.5 justify-center pt-2">
               <Button onClick={onGetStarted} size="lg" className="w-full sm:w-auto min-h-[52px] bg-[#e67e22] hover:bg-[#d35400] text-white px-8 text-base sm:text-lg font-bold rounded-2xl shadow-xl transition-all cursor-pointer">
-                {false ? "Start My Campaign" : "Start Free"} <ArrowRight className="ml-2 h-5 w-5" />
+                {whatsappPositioning ? "Start My Campaign" : "Start Free"} <ArrowRight className="ml-2 h-5 w-5" />
               </Button>
               <Button size="lg" variant="outline" onClick={() => window.open('https://wa.me/2347043537401?text=' + encodeURIComponent('Hello GGD Ad Network Support, I would like to inquire about advertising on GGD.'), '_blank')}
                 className="w-full sm:w-auto min-h-[52px] border-white/35 text-white hover:bg-white/10 px-8 text-base sm:text-lg font-semibold rounded-2xl bg-black/45 backdrop-blur-md cursor-pointer">

@@ -3860,7 +3860,7 @@ app.use(async (req, res, next) => {
 // Vite Middleware / Static Serve
 // ----------------------------------------------------
 function escapeSocialHtml(value: unknown): string {
-  return String(value ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/\"/g, '&quot;').replace(/'/g, '&#39;');
+  return String(value ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 }
 
 async function getPublicSocialPreviewRow(table: string, query: string): Promise<any | null> {
@@ -3880,8 +3880,8 @@ async function getPublicSocialPreviewRow(table: string, query: string): Promise<
 }
 
 function setSocialMetaTag(html: string, attribute: 'name' | 'property', key: string, value: string): string {
-  const matcher = new RegExp('<meta[^>]*' + attribute + '=\"' + key + '\"[^>]*>', 'gi');
-  const tag = '<meta ' + attribute + '=\"' + key + '\" content=\"' + escapeSocialHtml(value) + '\" />';
+  const matcher = new RegExp('<meta[^>]*' + attribute + '="' + key + '"[^>]*>', 'gi');
+  const tag = '<meta ' + attribute + '="' + key + '" content="' + escapeSocialHtml(value) + '" />';
   return html.replace(matcher, '').replace(/<\/head>/i, '  ' + tag + '\n</head>');
 }
 
@@ -3949,8 +3949,8 @@ async function buildSocialPreviewHtml(req: express.Request, indexHtmlPath: strin
   html = setSocialMetaTag(html, 'name', 'twitter:description', description);
   html = setSocialMetaTag(html, 'name', 'twitter:image', image);
   html = setSocialMetaTag(html, 'name', 'twitter:image:alt', title);
-  html = html.replace(/<link\s+rel=\"canonical\"[^>]*>/i, '<link rel=\"canonical\" href=\"' + escapeSocialHtml(canonicalUrl) + '\" />');
-  if (structuredData) html = html.replace(/<\/head>/i, '<script type=\"application/ld+json\">' + JSON.stringify(structuredData).replace(/</g, '\\u003c') + '</script>\n</head>');
+  html = html.replace(/<link\s+rel="canonical"[^>]*>/i, '<link rel="canonical" href="' + escapeSocialHtml(canonicalUrl) + '" />');
+  if (structuredData) html = html.replace(/<\/head>/i, '<script type="application/ld+json">' + JSON.stringify(structuredData).replace(/</g, '\\u003c') + '</script>\n</head>');
   return html;
 }
 function getDistPaths() {
@@ -4066,12 +4066,13 @@ async function startServer() {
       return res.status(404).send('Frontend bundle (index.html) not found in build directory. Run npm run build first.');
     });
   } else {
-    // Development mode: Mount Vite middleware (disable HMR in AI Studio preview where WebSocket HMR is disabled)
+    // Development mode: Mount Vite middleware (disable HMR/WS in AI Studio preview where WebSocket HMR is disabled)
     const disableHmr = Boolean(process.env.APPLET_ID || process.env.DISABLE_HMR === 'true');
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
       server: {
         middlewareMode: true,
+        ws: !disableHmr,
         hmr: disableHmr
           ? false
           : {

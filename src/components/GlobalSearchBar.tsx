@@ -72,7 +72,7 @@ const GlobalSearchBar: React.FC = () => {
       if (isEnabled('marketing_apps_marketplace')) {
         (apps.data || []).forEach((a: any) => out.push({
           id: 'app-' + a.id, title: a.title, subtitle: a.description?.slice(0, 80),
-          group: 'Apps', icon: Megaphone, onClick: () => { if (a.app_link) window.open(a.app_link, '_blank'); },
+          group: 'Apps', icon: Megaphone, onClick: () => navigate(`/marketing-app/${a.id}`),
         }));
       }
       (synTasks.data || []).forEach((s: any) => out.push({

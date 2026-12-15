@@ -121,7 +121,42 @@ Deno.serve(async (req) => {
       })
     }
 
-    // Record reference in processed_payments ledger
+    // Task-wallet funding is processed atomically: the payment ledger and wallet
+    // balance either both commit or both roll back.
+    if (type === 'task_wallet_funding') {
+      const { data: fundingResult, error: fundingError } = await supabase.rpc('process_task_wallet_funding', {
+        p_reference: reference,
+        p_user_id: profile.user_id,
+        p_amount: amountNaira,
+        p_metadata: txData.metadata || {},
+      })
+
+      if (fundingError) {
+        throw new Error(`Task wallet funding failed: ${fundingError.message}`)
+      }
+      if (!fundingResult?.success) {
+        throw new Error(fundingResult?.error || 'Task wallet funding could not be completed')
+      }
+
+      if (!fundingResult.already_processed) {
+        await supabase.from('notifications').insert({
+          user_id: profile.user_id,
+          title: '💼 Task Wallet Funded!',
+          message: `₦${amountNaira.toLocaleString()} added to your task wallet.`,
+          type: 'payment',
+        })
+      }
+
+      return new Response(JSON.stringify({
+        success: true,
+        type: 'task_wallet_funding',
+        already_processed: Boolean(fundingResult.already_processed),
+      }), {
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      })
+    }
+
+    // Record non-wallet payment types in the existing ledger flow.
     const { error: ledgerError } = await supabase
       .from('processed_payments')
       .insert({

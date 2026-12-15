@@ -504,7 +504,7 @@ const LandingPage = ({ onGetStarted }: LandingPageProps) => {
 
               {/* Sub-headline Paragraph */}
               <p className="text-[15px] sm:text-lg text-gray-300 leading-[1.65] max-w-2xl animate-fade-in">
-                GGD Ad Network is built to connect businesses with local audiences across 32 Nigerian states and the Federal Capital Territory (FCT). Choose the locations that matter to your business, subject to active local coverage, and promote through WhatsApp Status, groups and communities, banner ads, YouTube promotion and everyday connections. Everyone has influence — and every connection can help a business get discovered.
+                GGD Ad Network connects businesses with people and local audiences across Nigeria through community connections and multiple digital advertising channels. Businesses can focus on the states and locations that matter to them, subject to active local coverage. From social and community promotion to banner advertising and video campaigns, every connection can help a business get discovered.
               </p>
 
               {/* 4 Key Checkpoints (2x2 Grid) */}
@@ -525,7 +525,7 @@ const LandingPage = ({ onGetStarted }: LandingPageProps) => {
                   <div className="h-5 w-5 rounded-full bg-emerald-500/15 text-emerald-400 flex items-center justify-center flex-shrink-0">
                     <Check className="h-3.5 w-3.5" />
                   </div>
-                  <span>WhatsApp, banner and YouTube promotion options</span>
+                  <span>Multiple digital advertising channels, subject to campaign availability</span>
                 </div>
                 <div className="flex items-center gap-2.5">
                   <div className="h-5 w-5 rounded-full bg-emerald-500/15 text-emerald-400 flex items-center justify-center flex-shrink-0">
@@ -881,14 +881,14 @@ const LandingPage = ({ onGetStarted }: LandingPageProps) => {
                   badge: "Wallet"
                 },
                 {
-                  title: "Marketing Apps Marketplace",
-                  desc: "Discover digital products, marketing resources, software, templates and tools that can support your business and learning goals.",
+                  title: "Digital Products & Business Resources",
+                  desc: "Explore practical digital products, playbooks, software, templates and resources that support business growth and learning.",
                   media: featureMarketplaceImage,
-                  badge: "Marketplace"
+                  badge: "Resources"
                 },
                 {
                   title: "People-Powered Local Promotion",
-                  desc: "Connect with local promoters and everyday people through WhatsApp Status, groups and communities. Campaign messages should feel natural, conversational and relevant to the relationship between sender and recipient — not like another generic broadcast.",
+                  desc: "Connect businesses with local promoters, communities and everyday people across multiple digital channels. Campaign messages should feel natural, conversational and relevant to the relationship between sender and recipient — not like another generic broadcast.",
                   media: promoterNetworkImage,
                   badge: "Connections"
                 }
@@ -1693,7 +1693,7 @@ const LandingPage = ({ onGetStarted }: LandingPageProps) => {
                 <span className="font-bold text-white">GGD Ad Network</span>
               </div>
               <p className="text-xs text-gray-400 leading-relaxed">
-                A local advertising network powered by people, connections and trust. Connecting businesses with local audiences across 32 states and the FCT.
+                A Nigerian local advertising network powered by people, connections and trust. Helping businesses reach local audiences across 36 states and the FCT, subject to active campaign coverage.
               </p>
             </div>
 

@@ -164,7 +164,7 @@ const CreateFab: React.FC<Props> = ({ onNavigate, activeTab }) => {
     }
 
     // Strictly clamp top
-    top = Math.max(TOP_SAFE + margin, Math.min(screenH - estimatedHeight - bottomNavSafe, top));
+    top = Math.max(topSafe + margin, Math.min(screenH - estimatedHeight - bottomNavSafe, top));
 
     // Determine horizontal placement
     let left = 0;

@@ -1206,12 +1206,12 @@ const LandingPage = ({ onGetStarted }: LandingPageProps) => {
                   Connect With Local Audiences Across Nigeria
                 </h3>
                 <p className="text-gray-300 text-sm sm:text-base leading-relaxed">
-                  Choose the Nigerian states and local markets that matter to your business. GGD is building a people-powered distribution network across 32 states and the Federal Capital Territory (FCT), helping campaigns connect with audiences closer to the places they live, work and do business. Campaign availability depends on active local coverage.
+                  Choose the Nigerian states and local markets that matter to your business. GGD is building a people-powered distribution network across Nigeria's 36 states and the Federal Capital Territory (FCT), with campaign reach depending on active local coverage. Campaign availability depends on active local coverage.
                 </p>
                 <ul className="space-y-2.5 text-sm text-gray-200 pt-1">
                   <li className="flex items-center gap-2.5">
                     <CheckCircle2 className="h-4 w-4 text-emerald-400 flex-shrink-0" />
-                    <span>Choose campaign locations across the 32-state and FCT network</span>
+                    <span>Choose from campaign locations across the 36 states and FCT, subject to active local coverage</span>
                   </li>
                   <li className="flex items-center gap-2.5">
                     <CheckCircle2 className="h-4 w-4 text-emerald-400 flex-shrink-0" />

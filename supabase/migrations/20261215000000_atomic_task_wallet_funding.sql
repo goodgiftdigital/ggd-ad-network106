@@ -54,8 +54,8 @@ BEGIN
   INSERT INTO public.task_wallets (user_id, balance, total_funded)
   VALUES (p_user_id, p_amount, p_amount)
   ON CONFLICT (user_id) DO UPDATE
-  SET balance = COALESCE(public.task_wallets.balance, 0) + EXCLUDED.balance,
-      total_funded = COALESCE(public.task_wallets.total_funded, 0) + EXCLUDED.total_funded;
+  SET balance = COALESCE(task_wallets.balance, 0) + EXCLUDED.balance,
+      total_funded = COALESCE(task_wallets.total_funded, 0) + EXCLUDED.total_funded;
 
   RETURN jsonb_build_object(
     'success', true,

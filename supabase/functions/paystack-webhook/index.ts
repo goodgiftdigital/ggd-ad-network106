@@ -142,16 +142,40 @@ Deno.serve(async (req) => {
         }
 
         if (profile) {
-          const { error: ledgerErr } = await supabase.from('processed_payments').insert({
-            reference,
-            user_id: profile.user_id,
-            amount: amountNaira,
-            payment_type: type,
-            metadata: data.metadata || {},
-          })
+          if (type === 'task_wallet_funding') {
+            const { data: fundingResult, error: fundingError } = await supabase.rpc('process_task_wallet_funding', {
+              p_reference: reference,
+              p_user_id: profile.user_id,
+              p_amount: amountNaira,
+              p_metadata: data.metadata || {},
+            })
 
-          if (!ledgerErr) {
-            if (type === 'user_activation') {
+            if (fundingError) {
+              throw new Error(`Task wallet funding failed: ${fundingError.message}`)
+            }
+            if (!fundingResult?.success) {
+              throw new Error(fundingResult?.error || 'Task wallet funding could not be completed')
+            }
+
+            if (!fundingResult.already_processed) {
+              await supabase.from('notifications').insert({
+                user_id: profile.user_id,
+                title: '💼 Task Wallet Funded!',
+                message: `₦${amountNaira.toLocaleString()} added to your task wallet.`,
+                type: 'payment',
+              })
+            }
+          } else {
+            const { error: ledgerErr } = await supabase.from('processed_payments').insert({
+              reference,
+              user_id: profile.user_id,
+              amount: amountNaira,
+              payment_type: type,
+              metadata: data.metadata || {},
+            })
+
+            if (!ledgerErr) {
+              if (type === 'user_activation') {
               const { data: bonusSetting } = await supabase
                 .from('app_settings')
                 .select('value')
@@ -233,16 +257,17 @@ Deno.serve(async (req) => {
                 message: `₦${amountNaira.toLocaleString()} added to your task wallet.`,
                 type: 'payment',
               })
-            } else if (type === 'premium_upgrade' || type === 'vendor_upgrade') {
-              await supabase.from('user_roles')
-                .upsert({ user_id: profile.user_id, role: 'premium' }, { onConflict: 'user_id,role', ignoreDuplicates: true })
+              } else if (type === 'premium_upgrade' || type === 'vendor_upgrade') {
+                await supabase.from('user_roles')
+                  .upsert({ user_id: profile.user_id, role: 'premium' }, { onConflict: 'user_id,role', ignoreDuplicates: true })
 
-              await supabase.from('notifications').insert({
-                user_id: profile.user_id,
-                title: '👑 Premium Activated!',
-                message: 'You now have access to all premium features!',
-                type: 'upgrade',
-              })
+                await supabase.from('notifications').insert({
+                  user_id: profile.user_id,
+                  title: '👑 Premium Activated!',
+                  message: 'You now have access to all premium features!',
+                  type: 'upgrade',
+                })
+              }
             }
           }
         }

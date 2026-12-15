@@ -228,36 +228,7 @@ Deno.serve(async (req) => {
                 message: `${creditsToAdd} GGG credits added from ₦${amountNaira.toLocaleString()} payment.`,
                 type: 'payment',
               })
-            } else if (type === 'task_wallet_funding') {
-              const { data: wallet } = await supabase
-                .from('task_wallets')
-                .select('balance, total_funded')
-                .eq('user_id', profile.user_id)
-                .maybeSingle()
-
-              if (wallet) {
-                await supabase.from('task_wallets')
-                  .update({
-                    balance: Number(wallet.balance || 0) + amountNaira,
-                    total_funded: Number(wallet.total_funded || 0) + amountNaira,
-                  })
-                  .eq('user_id', profile.user_id)
-              } else {
-                await supabase.from('task_wallets')
-                  .insert({
-                    user_id: profile.user_id,
-                    balance: amountNaira,
-                    total_funded: amountNaira,
-                  })
-              }
-
-              await supabase.from('notifications').insert({
-                user_id: profile.user_id,
-                title: '💼 Task Wallet Funded!',
-                message: `₦${amountNaira.toLocaleString()} added to your task wallet.`,
-                type: 'payment',
-              })
-              } else if (type === 'premium_upgrade' || type === 'vendor_upgrade') {
+            } else if (type === 'premium_upgrade' || type === 'vendor_upgrade') {
                 await supabase.from('user_roles')
                   .upsert({ user_id: profile.user_id, role: 'premium' }, { onConflict: 'user_id,role', ignoreDuplicates: true })
 

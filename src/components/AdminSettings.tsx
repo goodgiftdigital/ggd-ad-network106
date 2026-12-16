@@ -907,7 +907,7 @@ const AdminSettings = () => {
       <Card className="border-0 shadow-md rounded-2xl overflow-hidden">
         <div className="bg-gradient-to-r from-cyan-500 to-blue-600 p-3 flex items-center justify-between text-white">
           <div className="flex items-center gap-2">
-            <CreditCard className="h-4 w-4" /><h4 className="text-sm font-bold">Paystack & Automatic Syndicate Payouts</h4>
+            <CreditCard className="h-4 w-4" /><h4 className="text-sm font-bold">Paystack & Automatic Direct Team Payouts</h4>
           </div>
           <span className="text-[10px] bg-white/20 px-2 py-0.5 rounded-full font-medium">Phase 2 Secure</span>
         </div>
@@ -925,7 +925,7 @@ const AdminSettings = () => {
             <div className="flex items-center justify-between">
               <div>
                 <Label className="text-xs font-bold text-foreground">Automatic Syndicate Payouts</Label>
-                <p className="text-[10px] text-muted-foreground">Automatically process withdrawals to promoters via Paystack Transfers API</p>
+                <p className="text-[10px] text-muted-foreground">Automatically process Direct Team promoter withdrawals via Paystack Transfers API</p>
               </div>
               <input 
                 type="checkbox" 

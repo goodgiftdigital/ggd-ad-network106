@@ -71,56 +71,61 @@ interface NavItem {
 
 const navGroups: NavGroup[] = [
   {
-    title: 'CORE & ANALYTICS',
+    title: 'OVERVIEW & INSIGHTS',
     items: [
-      { id: 'admin-alerts', icon: Inbox, label: 'System Alerts & Tickets', sublabel: 'Live support tickets & updates', color: 'text-white', gradient: 'from-orange-500 to-red-600' },
+      { id: 'admin-alerts', icon: Inbox, label: 'Alerts & Support', sublabel: 'Tickets, payouts and platform updates', color: 'text-white', gradient: 'from-orange-500 to-red-600' },
+      { id: 'analytics', icon: TrendingUp, label: 'Platform Analytics', sublabel: 'Metrics, activity and growth', color: 'text-white', gradient: 'from-blue-500 to-indigo-600' },
+      { id: 'campaign-financials', icon: WalletCards, label: 'Campaign Financials', sublabel: 'Funding, reward pool and revenue', color: 'text-white', gradient: 'from-emerald-500 to-teal-700' },
       { id: 'guide', icon: BookOpen, label: 'Admin Guide', sublabel: 'System workflows and help', color: 'text-white', gradient: 'from-emerald-500 to-teal-600' },
-      { id: 'analytics', icon: TrendingUp, label: 'Analytics', sublabel: 'Platform metrics & growth', color: 'text-white', gradient: 'from-blue-500 to-indigo-600' },
-      { id: 'campaign-financials', icon: WalletCards, label: 'Campaign Financials', sublabel: 'Funding, reward pool & GGD revenue', color: 'text-white', gradient: 'from-emerald-500 to-teal-700' },
     ]
   },
   {
-    title: 'DIRECT TEAM / SYNDICATE',
+    title: 'ADVERTISING OPERATIONS',
     items: [
-      { id: 'syndicate', icon: Briefcase, label: 'Syndicate Management', sublabel: 'Team campaigns, proofs & payouts', color: 'text-white', gradient: 'from-purple-600 to-indigo-700' },
+      { id: 'ads', icon: Megaphone, label: 'Advertising Manager', sublabel: 'Banner ad approvals and placements', color: 'text-white', gradient: 'from-amber-500 to-orange-600' },
+      { id: 'syndicate', icon: Briefcase, label: 'Direct Team Campaigns', sublabel: 'Managed campaigns, proofs and payouts', color: 'text-white', gradient: 'from-purple-600 to-indigo-700' },
+      { id: 'email-studio', icon: Mail, label: 'Email & Ad Studio', sublabel: 'Email campaigns and sponsor ads', color: 'text-white', gradient: 'from-orange-500 to-amber-600' },
+      { id: 'brand-jingle', icon: Music, label: 'Brand Jingle Studio', sublabel: 'Business audio and jingle production', color: 'text-white', gradient: 'from-orange-600 to-red-600' },
+      { id: 'apps', icon: Megaphone, label: 'Marketing Apps', sublabel: 'Promotional apps and showcase', color: 'text-white', gradient: 'from-fuchsia-500 to-pink-600' },
+      { id: 'videos', icon: Video, label: 'Video Manager', sublabel: 'YouTube and watch-to-earn media', color: 'text-white', gradient: 'from-red-500 to-rose-600' },
     ]
   },
   {
-    title: 'ADVERTISING & CAMPAIGNS',
+    title: 'TASKS & REWARDS',
     items: [
-      { id: 'vixora-admin', icon: MessageSquare, label: 'Vixora AI Chat & API', sublabel: 'Gemini/Gemma chat models, keys & jobs', color: 'text-white', gradient: 'from-orange-500 via-purple-600 to-indigo-700' },
-      { id: 'business-agent', icon: Sparkles, label: 'Vixora Business AI Agent', sublabel: 'Storefront copilot & permissions', color: 'text-white', gradient: 'from-violet-600 via-purple-600 to-fuchsia-600' },
-      { id: 'ads', icon: Megaphone, label: 'Banner Ad Manager', sublabel: 'Banner ad approvals & placements', color: 'text-white', gradient: 'from-amber-500 to-orange-600' },
-      { id: 'email-studio', icon: Mail, label: 'Email & Ad Studio', sublabel: 'Modern templates & sponsor ads', color: 'text-white', gradient: 'from-orange-500 to-amber-600' },
-      { id: 'brand-jingle', icon: Music, label: 'Brand Jingle Studio', sublabel: 'Nigerian brand audio jingles & toggle', color: 'text-white', gradient: 'from-orange-600 to-red-600' },
-      { id: 'apps', icon: Megaphone, label: 'Marketing Apps', sublabel: 'Promotional apps & showcase', color: 'text-white', gradient: 'from-fuchsia-500 to-pink-600' },
-      { id: 'videos', icon: Video, label: 'Video Manager', sublabel: 'Watch-to-earn media', color: 'text-white', gradient: 'from-red-500 to-rose-600' },
-      { id: 'tasks', icon: ClipboardList, label: 'Task Manager', sublabel: 'Daily tasks, types & categories', color: 'text-white', gradient: 'from-green-500 to-emerald-600' },
-      { id: 'task-proofs', icon: ClipboardList, label: 'Task Proofs', sublabel: 'Review credit task proofs', color: 'text-white', gradient: 'from-green-500 to-emerald-600' },
-      { id: 'task-withdrawals', icon: Wallet, label: 'Task Withdrawals', sublabel: 'Daily credit cashouts · Fri/Sat payouts', color: 'text-white', gradient: 'from-[#e67e22] to-orange-600' },
-      { id: 'homepage-images', icon: Image, label: 'Homepage Image Manager', sublabel: 'Hero, sections & CTA visuals', color: 'text-white', gradient: 'from-[#e67e22] via-amber-500 to-red-600' },
-      { id: 'slides', icon: Image, label: 'Slide Manager', sublabel: 'Dashboard carousel slides', color: 'text-white', gradient: 'from-violet-500 to-purple-600' },
+      { id: 'tasks', icon: ClipboardList, label: 'Task Manager', sublabel: 'Create and manage reward tasks', color: 'text-white', gradient: 'from-green-500 to-emerald-600' },
+      { id: 'task-proofs', icon: ClipboardList, label: 'Task Proof Reviews', sublabel: 'Review submitted task evidence', color: 'text-white', gradient: 'from-green-500 to-emerald-600' },
+      { id: 'task-withdrawals', icon: Wallet, label: 'Task Withdrawals', sublabel: 'Review and process task cashouts', color: 'text-white', gradient: 'from-[#e67e22] to-orange-600' },
+      { id: 'airtime', icon: Smartphone, label: 'Redeem Hub', sublabel: 'Manage redeemable offers and logs', color: 'text-white', gradient: 'from-orange-500 via-amber-500 to-red-600' },
     ]
   },
   {
-    title: 'USERS & COMMUNITY',
+    title: 'PEOPLE & COMMUNITY',
     items: [
-      { id: 'verification', icon: Shield, label: 'Business Verification', sublabel: 'Automated NIN & CAC Engine', color: 'text-white', gradient: 'from-emerald-500 to-teal-600' },
-      { id: 'activation-fee', icon: ShieldCheck, label: 'Activation Fee', sublabel: 'Onboarding fee, bonus & overrides', color: 'text-white', gradient: 'from-orange-500 to-amber-600' },
       { id: 'users', icon: Users, label: 'User Management', sublabel: 'Profiles, roles and credits', color: 'text-white', gradient: 'from-orange-500 to-red-600' },
-      { id: 'contact-gain', icon: Users, label: 'Contact Gain System', sublabel: 'Daily VCF/CSV & Contact Tasks', color: 'text-white', gradient: 'from-orange-500 to-amber-600' },
-      { id: 'chat', icon: MessageSquare, label: 'User Chat', sublabel: 'Direct support & messaging', color: 'text-white', gradient: 'from-lime-500 to-green-600' },
-      { id: 'notifications', icon: Bell, label: 'Notifications', sublabel: 'Broadcast alerts to users', color: 'text-white', gradient: 'from-yellow-400 to-orange-500' },
-      { id: 'coowners', icon: Crown, label: 'Co-Owners', sublabel: 'Partner equity & revenue share', color: 'text-white', gradient: 'from-amber-400 to-yellow-600' },
+      { id: 'verification', icon: Shield, label: 'Business Verification', sublabel: 'Business identity and verification', color: 'text-white', gradient: 'from-emerald-500 to-teal-600' },
+      { id: 'activation-fee', icon: ShieldCheck, label: 'Activation & Onboarding', sublabel: 'Activation fees, bonuses and overrides', color: 'text-white', gradient: 'from-orange-500 to-amber-600' },
+      { id: 'contact-gain', icon: Users, label: 'Contact Gain System', sublabel: 'Contact drops and contact tasks', color: 'text-white', gradient: 'from-orange-500 to-amber-600' },
+      { id: 'chat', icon: MessageSquare, label: 'User Support Chat', sublabel: 'Direct support and messaging', color: 'text-white', gradient: 'from-lime-500 to-green-600' },
+      { id: 'notifications', icon: Bell, label: 'Notifications', sublabel: 'Broadcast updates to users', color: 'text-white', gradient: 'from-yellow-400 to-orange-500' },
+      { id: 'coowners', icon: Crown, label: 'Co-Owners & Partners', sublabel: 'Partner access and revenue share', color: 'text-white', gradient: 'from-amber-400 to-yellow-600' },
     ]
   },
   {
-    title: 'PLATFORM & CONFIG',
+    title: 'WEBSITE & CONTENT',
     items: [
-      { id: 'airtime', icon: Smartphone, label: 'Redeem Hub', sublabel: 'Create & manage redeemable offers', color: 'text-white', gradient: 'from-orange-500 via-amber-500 to-red-600' },
-      { id: 'settings', icon: Settings, label: 'Platform Settings', sublabel: 'Exchange rate & global config', color: 'text-white', gradient: 'from-pink-500 to-rose-600' },
-      { id: 'features', icon: Settings2, label: 'Feature Toggles', sublabel: 'Enable or disable modules', color: 'text-white', gradient: 'from-cyan-500 to-blue-600' },
-      { id: 'api', icon: Key, label: 'API Keys', sublabel: 'External integration secrets', color: 'text-white', gradient: 'from-yellow-500 to-amber-600' },
+      { id: 'homepage-images', icon: Image, label: 'Homepage Image Manager', sublabel: 'Hero, sections and CTA visuals', color: 'text-white', gradient: 'from-[#e67e22] via-amber-500 to-red-600' },
+      { id: 'slides', icon: Image, label: 'Website Slides & Banners', sublabel: 'Manage public and dashboard slides', color: 'text-white', gradient: 'from-violet-500 to-purple-600' },
+    ]
+  },
+  {
+    title: 'PLATFORM & INTEGRATIONS',
+    items: [
+      { id: 'vixora-admin', icon: MessageSquare, label: 'Vixora AI Engine', sublabel: 'AI models, API keys and jobs', color: 'text-white', gradient: 'from-orange-500 via-purple-600 to-indigo-700' },
+      { id: 'business-agent', icon: Sparkles, label: 'Business AI Agent', sublabel: 'Storefront copilot and permissions', color: 'text-white', gradient: 'from-violet-600 to-fuchsia-600' },
+      { id: 'settings', icon: Settings, label: 'Platform Settings', sublabel: 'Global settings and configuration', color: 'text-white', gradient: 'from-pink-500 to-rose-600' },
+      { id: 'features', icon: Settings2, label: 'Feature & Menu Controls', sublabel: 'Manage enabled platform features', color: 'text-white', gradient: 'from-cyan-500 to-blue-600' },
+      { id: 'api', icon: Key, label: 'API & Integrations', sublabel: 'External integration credentials', color: 'text-white', gradient: 'from-yellow-500 to-amber-600' },
     ]
   }
 ];
@@ -773,7 +778,7 @@ const AdminPage = () => {
       <nav className="md:hidden fixed bottom-0 left-0 right-0 z-40 border-t border-border bg-card/95 backdrop-blur-md console-dock-3d pb-safe">
         <div className="flex items-center justify-around px-2 py-2">
           {[
-            { id: 'syndicate', label: 'Syndicate', icon: Briefcase, grad: 'from-purple-600 to-indigo-700' },
+            { id: 'syndicate', label: 'Direct Team', icon: Briefcase, grad: 'from-purple-600 to-indigo-700' },
             { id: 'ads', label: 'Ads', icon: Megaphone, grad: 'from-amber-500 to-orange-600' },
             { id: 'users', label: 'Users', icon: Users, grad: 'from-orange-500 to-red-600' },
             { id: 'analytics', label: 'Analytics', icon: TrendingUp, grad: 'from-blue-500 to-indigo-600' },

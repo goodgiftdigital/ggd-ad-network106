@@ -1,4 +1,10 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
+import {
+  isUserVerifiedBusiness,
+  normalizePaymentType,
+  parsePaystackMetadata,
+  resolvePaystackSecretKey,
+} from '../_shared/paystackSettlement.ts'
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -15,63 +21,79 @@ Deno.serve(async (req) => {
     const authHeader = req.headers.get('Authorization') || ''
     if (!authHeader.startsWith('Bearer ')) {
       return new Response(JSON.stringify({ error: 'Unauthorized: Missing session token' }), {
-        status: 401, headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+        status: 401,
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
       })
     }
 
     const supabaseUrl = Deno.env.get('SUPABASE_URL')!
     const anonKey = Deno.env.get('SUPABASE_ANON_KEY')!
-    const userClient = createClient(supabaseUrl, anonKey, { global: { headers: { Authorization: authHeader } } })
+    const userClient = createClient(supabaseUrl, anonKey, {
+      global: { headers: { Authorization: authHeader } },
+    })
     const { data: userRes, error: userErr } = await userClient.auth.getUser()
     if (userErr || !userRes.user) {
       return new Response(JSON.stringify({ error: 'Unauthorized: Invalid session' }), {
-        status: 401, headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+        status: 401,
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
       })
     }
 
-    const supabase = createClient(
-      supabaseUrl,
-      Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!
-    )
+    const supabase = createClient(supabaseUrl, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!)
 
-    const { amount, email, type, metadata } = await req.json()
+    const body = await req.json()
+    const { amount, email, type } = body || {}
+    const metadata = parsePaystackMetadata(body?.metadata)
     const numericAmount = Number(amount)
     const targetEmail = (userRes.user.email || email || '').trim()
 
     if (!Number.isFinite(numericAmount) || numericAmount <= 0 || !targetEmail) {
       return new Response(JSON.stringify({ error: 'Positive amount and valid email required' }), {
-        status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+        status: 400,
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
       })
     }
 
-    // Get Paystack secret key from app_settings
-    const { data: setting } = await supabase
-      .from('app_settings')
-      .select('value')
-      .eq('key', 'paystack_secret_key')
-      .maybeSingle()
+    const safeType = normalizePaymentType(type, metadata)
 
-    const paystackKey = setting?.value || Deno.env.get('PAYSTACK_LIVE_SECRET_KEY') || Deno.env.get('PAYSTACK_SECRET_KEY')
+    // Strict wallet isolation: ordinary / unverified accounts may NEVER initialize Naira Wallet funding
+    if (safeType === 'task_wallet_funding') {
+      const verifiedBusiness = await isUserVerifiedBusiness(supabase, userRes.user.id)
+      if (!verifiedBusiness) {
+        return new Response(
+          JSON.stringify({
+            error:
+              'Only verified businesses can fund the Syndicate Naira Wallet. Use GGG Credits Top Up instead.',
+          }),
+          {
+            status: 403,
+            headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+          }
+        )
+      }
+    }
 
+    const paystackKey = await resolvePaystackSecretKey(supabase)
     if (!paystackKey) {
       return new Response(JSON.stringify({ error: 'Paystack not configured' }), {
-        status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+        status: 500,
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
       })
     }
 
-    const safeType = String(type || 'credit_purchase').trim()
-    const reference = `ggd_${safeType}_${Date.now()}_${Math.random().toString(36).substring(7)}`
+    const reference = `ggd_${safeType}_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`
     const callbackUrl = metadata?.callback_url || 'https://ggd-ad-network.lovable.app'
 
     const paystackRes = await fetch('https://api.paystack.co/transaction/initialize', {
       method: 'POST',
       headers: {
-        'Authorization': `Bearer ${paystackKey}`,
+        Authorization: `Bearer ${paystackKey}`,
         'Content-Type': 'application/json',
       },
       body: JSON.stringify({
         amount: Math.round(numericAmount * 100), // Paystack uses kobo
         email: targetEmail,
+        currency: 'NGN',
         reference,
         callback_url: callbackUrl,
         metadata: {
@@ -89,21 +111,27 @@ Deno.serve(async (req) => {
 
     if (!paystackData.status) {
       return new Response(JSON.stringify({ error: paystackData.message || 'Paystack error' }), {
-        status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+        status: 400,
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
       })
     }
 
-    return new Response(JSON.stringify({
-      authorization_url: paystackData.data.authorization_url,
-      reference: paystackData.data.reference,
-      access_code: paystackData.data.access_code,
-    }), {
-      headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-    })
+    return new Response(
+      JSON.stringify({
+        authorization_url: paystackData.data.authorization_url,
+        reference: paystackData.data.reference,
+        access_code: paystackData.data.access_code,
+        type: safeType,
+      }),
+      {
+        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      }
+    )
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error)
     return new Response(JSON.stringify({ error: message }), {
-      status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+      status: 500,
+      headers: { ...corsHeaders, 'Content-Type': 'application/json' },
     })
   }
 })

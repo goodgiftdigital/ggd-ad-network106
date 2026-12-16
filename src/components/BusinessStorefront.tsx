@@ -202,19 +202,8 @@ export const BusinessStorefront: React.FC<BusinessStorefrontProps> = ({ onNaviga
       }
     });
 
-    const handleWalletEvent = (event: Event) => {
-      const detail = (event as CustomEvent)?.detail;
-      if (detail) setTaskWallet(detail);
-    };
-    if (typeof window !== 'undefined') {
-      window.addEventListener(GGD_TASK_WALLET_UPDATED_EVENT, handleWalletEvent);
-    }
-
     return () => {
       if (unsubscribeVerif) unsubscribeVerif();
-      if (typeof window !== 'undefined') {
-        window.removeEventListener(GGD_TASK_WALLET_UPDATED_EVENT, handleWalletEvent);
-      }
     };
   }, []);
 
@@ -224,6 +213,12 @@ export const BusinessStorefront: React.FC<BusinessStorefrontProps> = ({ onNaviga
     profile?.is_verified === true ||
     userProfile?.is_verified === true
   );
+
+  useEffect(() => {
+    if (!isVerified && activeTab === 'naira-wallet') {
+      setActiveTab('overview');
+    }
+  }, [isVerified, activeTab]);
 
   useEffect(() => {
     if (!isVerified || !userId) {
@@ -239,7 +234,22 @@ export const BusinessStorefront: React.FC<BusinessStorefrontProps> = ({ onNaviga
       .then(({ data }) => {
         if (active && data) setTaskWallet(data);
       });
-    return () => { active = false; };
+
+    const handleWalletEvent = (event: Event) => {
+      const detail = (event as CustomEvent)?.detail;
+      const nextWallet = detail?.wallet || detail;
+      if (nextWallet && active) setTaskWallet(nextWallet);
+    };
+    if (typeof window !== 'undefined') {
+      window.addEventListener(GGD_TASK_WALLET_UPDATED_EVENT, handleWalletEvent);
+    }
+
+    return () => {
+      active = false;
+      if (typeof window !== 'undefined') {
+        window.removeEventListener(GGD_TASK_WALLET_UPDATED_EVENT, handleWalletEvent);
+      }
+    };
   }, [isVerified, userId]);
 
   const canAccessBusinessInside = Boolean(
@@ -535,11 +545,12 @@ export const BusinessStorefront: React.FC<BusinessStorefrontProps> = ({ onNaviga
               {!isVerified && <Lock className="h-3 w-3 text-amber-500 ml-1 inline" />}
             </TabsTrigger>
 
-            <TabsTrigger value="naira-wallet" className="rounded-xl text-xs font-bold px-3 sm:px-4 h-10 gap-1.5 data-[state=active]:bg-background data-[state=active]:shadow-sm">
-              <Banknote className="h-3.5 w-3.5 text-emerald-600" />
-              Naira Wallet
-              {!isVerified && <Lock className="h-3 w-3 text-amber-500 ml-1 inline" />}
-            </TabsTrigger>
+            {isVerified && (
+              <TabsTrigger value="naira-wallet" className="rounded-xl text-xs font-bold px-3 sm:px-4 h-10 gap-1.5 data-[state=active]:bg-background data-[state=active]:shadow-sm">
+                <Banknote className="h-3.5 w-3.5 text-emerald-600" />
+                Naira Wallet
+              </TabsTrigger>
+            )}
 
             <TabsTrigger value="performance" className="rounded-xl text-xs font-bold px-3 sm:px-4 h-10 gap-1.5 data-[state=active]:bg-background data-[state=active]:shadow-sm">
               <BarChart3 className="h-3.5 w-3.5 text-indigo-600" />
@@ -1311,18 +1322,16 @@ export const BusinessStorefront: React.FC<BusinessStorefrontProps> = ({ onNaviga
         {/* ========================================================================= */}
         {/* TAB 8: VERIFIED SYNDICATE NAIRA WALLET MANAGEMENT                         */}
         {/* ========================================================================= */}
-        <TabsContent value="naira-wallet">
-          {!isVerified ? (
-            renderLockedGate("Syndicate Naira Wallet")
-          ) : (
+        {isVerified && (
+          <TabsContent value="naira-wallet">
             <TaskWalletFunding
               isVerifiedBusiness={true}
               credits={userProfile?.credits || 0}
               onWalletUpdated={(w) => setTaskWallet(w)}
               onNavigate={onNavigate}
             />
-          )}
-        </TabsContent>
+          </TabsContent>
+        )}
 
         {/* ========================================================================= */}
         {/* TAB 8: PERFORMANCE SECTION                                                */}

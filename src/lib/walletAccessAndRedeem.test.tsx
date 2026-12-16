@@ -23,6 +23,7 @@ const {
     credits: 320,
     walletBalance: 12500,
     taskWalletQueries: 0,
+    isVerified: false,
     redeemedIds: [] as string[],
     apps: [] as any[],
   },
@@ -120,6 +121,51 @@ vi.mock('@/components/AdDisplayPreview', () => ({
   default: () => null,
 }));
 
+vi.mock('@/components/WatchVideoAd', () => ({
+  default: () => null,
+}));
+
+vi.mock('@/components/business/AddListingChoiceModal', () => ({
+  AddListingChoiceModal: () => null,
+}));
+
+vi.mock('@/components/business/ListingFormModal', () => ({
+  ListingFormModal: () => null,
+}));
+
+vi.mock('@/components/business/BusinessProfileSection', () => ({
+  BusinessProfileSection: () => <div data-testid="business-profile-section" />,
+}));
+
+vi.mock('@/components/business/StorefrontSection', () => ({
+  StorefrontSection: () => null,
+}));
+
+vi.mock('@/components/business/AdvertisingSection', () => ({
+  AdvertisingSection: () => null,
+}));
+
+vi.mock('@/components/business/PerformanceSection', () => ({
+  PerformanceSection: () => null,
+}));
+
+vi.mock('@/components/business/VixoraBusinessAiAgentModal', () => ({
+  default: () => null,
+}));
+
+vi.mock('@/components/growth/BusinessInsideModule', () => ({
+  default: () => null,
+}));
+
+vi.mock('@/services/businessVerificationEngine', () => ({
+  getUserVerificationRecord: vi.fn(async () =>
+    state.isVerified
+      ? { status: 'VERIFIED', verified_badge_granted: true }
+      : null
+  ),
+  subscribeToUserVerification: vi.fn(() => () => {}),
+}));
+
 vi.mock('@/components/favorites/FavoriteButton', () => ({
   FavoriteButton: () => <button type="button">Save</button>,
 }));
@@ -164,6 +210,8 @@ vi.mock('@/integrations/supabase/client', () => {
                 display_name: 'Ada Biz',
                 business_name: 'Ada Foods Ltd',
                 email: 'ada@ggd.test',
+                is_verified: state.isVerified,
+                verification_status: state.isVerified ? 'VERIFIED' : 'UNVERIFIED',
               },
               error: null,
             })),
@@ -251,10 +299,30 @@ vi.mock('@/integrations/supabase/client', () => {
       };
     }
 
+    if (table === 'business_profiles') {
+      return {
+        select: vi.fn(() => ({
+          eq: vi.fn(() => ({
+            maybeSingle: vi.fn(async () => ({
+              data: {
+                id: 'bp-1',
+                user_id: 'user-1',
+                business_name: 'Ada Foods Ltd',
+                is_verified: state.isVerified,
+                verification_status: state.isVerified ? 'VERIFIED' : 'UNVERIFIED',
+              },
+              error: null,
+            })),
+          })),
+        })),
+      };
+    }
+
     const emptyChain: any = {
       select: vi.fn(() => emptyChain),
       eq: vi.fn(() => emptyChain),
       in: vi.fn(() => emptyChain),
+      gte: vi.fn(() => emptyChain),
       order: vi.fn(() => emptyChain),
       limit: vi.fn(async () => ({ data: [], error: null })),
       maybeSingle: vi.fn(async () => ({ data: null, error: null })),
@@ -278,6 +346,8 @@ import WalletHub from '@/components/WalletHub';
 import { HeaderWallets } from '@/components/wallet/HeaderWallets';
 import MarketingAppsMarketplace from '@/components/MarketingAppsMarketplace';
 import BusinessTaskCreator from '@/components/BusinessTaskCreator';
+import HomeDashboard from '@/components/HomeDashboard';
+import { BusinessStorefront } from '@/components/BusinessStorefront';
 
 describe('Wallet Access Control & Unified Redeem Workflow', () => {
   beforeEach(() => {
@@ -285,6 +355,7 @@ describe('Wallet Access Control & Unified Redeem Workflow', () => {
     state.credits = 320;
     state.walletBalance = 12500;
     state.taskWalletQueries = 0;
+    state.isVerified = false;
     state.redeemedIds = [];
     state.apps = [
       {
@@ -459,6 +530,67 @@ describe('Wallet Access Control & Unified Redeem Workflow', () => {
     fireEvent.click(screen.getByRole('button', { name: /Fund \/ Manage Naira Wallet/i }));
     await waitFor(() => {
       expect(screen.getByText('Top Up Syndicate Naira Wallet')).toBeInTheDocument();
+    });
+  });
+
+  it('hides Naira Wallet KPI card from ordinary users in HomeDashboard and displays Redeem Hub card', async () => {
+    const { rerender } = render(
+      <HomeDashboard
+        credits={320}
+        walletBalance={12500}
+        isAdmin={false}
+        isVerifiedBusiness={false}
+        onNavigate={vi.fn()}
+      />
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('Redeem Hub')).toBeInTheDocument();
+    });
+
+    expect(screen.queryByText('Naira Wallet')).not.toBeInTheDocument();
+    expect(state.taskWalletQueries).toBe(0);
+
+    rerender(
+      <HomeDashboard
+        credits={320}
+        walletBalance={12500}
+        isAdmin={false}
+        isVerifiedBusiness={true}
+        onNavigate={vi.fn()}
+      />
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('Naira Wallet')).toBeInTheDocument();
+    });
+    expect(state.taskWalletQueries).toBeGreaterThan(0);
+  });
+
+  it('hides Naira Wallet tab completely from unverified ordinary users inside BusinessStorefront', async () => {
+    state.isVerified = false;
+    const { rerender } = render(
+      <MemoryRouter>
+        <BusinessStorefront onNavigate={vi.fn()} />
+      </MemoryRouter>
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('Verification Required for Business Management')).toBeInTheDocument();
+    });
+
+    expect(screen.queryByText('Naira Wallet')).not.toBeInTheDocument();
+    expect(state.taskWalletQueries).toBe(0);
+
+    state.isVerified = true;
+    rerender(
+      <MemoryRouter key="verified-storefront">
+        <BusinessStorefront onNavigate={vi.fn()} />
+      </MemoryRouter>
+    );
+
+    await waitFor(() => {
+      expect(screen.getAllByText('Naira Wallet').length).toBeGreaterThan(0);
     });
   });
 });

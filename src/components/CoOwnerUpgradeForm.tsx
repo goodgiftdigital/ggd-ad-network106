@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent } from "@/components/ui/card";
@@ -11,6 +11,13 @@ import { POPULAR_NIGERIAN_BANKS, findBankCode } from '@/utils/nigerianBanks';
 import { resolveBankAccountPaystack } from '@/utils/paystackBank';
 import { notifyAdminsSystemUpdate } from '@/services/adminNotificationHelper';
 import { computeSafeCreditDeduction } from '@/lib/taskWorkflow';
+import {
+  GGD_PAYSTACK_VERIFIED_EVENT,
+  PaystackVerifyResult,
+  initPaystackCheckout,
+  markReferenceNotified,
+  verifyPaystackReference,
+} from '@/services/paystackService';
 
 interface CoOwnerUpgradeFormProps {
   onUpgraded: () => void;
@@ -26,6 +33,53 @@ const CoOwnerUpgradeForm = ({ onUpgraded, credits }: CoOwnerUpgradeFormProps) =>
   const [cost, setCost] = useState(100);
   const [percentage, setPercentage] = useState(5);
   const [exchangeRate, setExchangeRate] = useState(0.48);
+  const pollIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const pollTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const mountedRef = useRef(true);
+
+  const clearPaystackTimers = () => {
+    if (pollIntervalRef.current) {
+      clearInterval(pollIntervalRef.current);
+      pollIntervalRef.current = null;
+    }
+    if (pollTimeoutRef.current) {
+      clearTimeout(pollTimeoutRef.current);
+      pollTimeoutRef.current = null;
+    }
+  };
+
+  useEffect(() => {
+    mountedRef.current = true;
+    const handleVerified = async (event: Event) => {
+      const detail = (event as CustomEvent)?.detail as PaystackVerifyResult | undefined;
+      if (!detail?.success || detail.payment_type !== 'co_owner_upgrade') return;
+      clearPaystackTimers();
+      if (detail.reference && markReferenceNotified(detail.reference)) {
+        toast.success('🎉 Co-Owner payment confirmed & application submitted!');
+      }
+      const { data: { user } } = await supabase.auth.getUser();
+      if (user && mountedRef.current) {
+        const { data: app } = await (supabase.from('co_owner_applications' as any) as any)
+          .select('*')
+          .eq('user_id', user.id)
+          .maybeSingle();
+        if (app && mountedRef.current) {
+          setExisting(app);
+        }
+      }
+      if (mountedRef.current) {
+        setSubmitting(false);
+        onUpgraded();
+      }
+    };
+
+    window.addEventListener(GGD_PAYSTACK_VERIFIED_EVENT, handleVerified);
+    return () => {
+      mountedRef.current = false;
+      clearPaystackTimers();
+      window.removeEventListener(GGD_PAYSTACK_VERIFIED_EVENT, handleVerified);
+    };
+  }, [onUpgraded]);
 
   const triggerResolve = async (code: string, bName: string, acc: string, preferredName?: string) => {
     if (!code || acc.length !== 10) {
@@ -161,26 +215,41 @@ const CoOwnerUpgradeForm = ({ onUpgraded, credits }: CoOwnerUpgradeFormProps) =>
         return;
       }
 
-      const { data, error } = await supabase.functions.invoke('paystack-init', {
-        body: {
-          amount: nairaAmount, email: user.email,
-          type: 'co_owner_upgrade',
-          metadata: { 
-            callback_url: window.location.origin,
-            bank_name: form.bank_name,
-            account_number: form.account_number,
-            account_name: form.account_name,
-          },
+      const data = await initPaystackCheckout({
+        amount: nairaAmount,
+        email: user.email,
+        type: 'co_owner_upgrade',
+        metadata: {
+          callback_url: window.location.origin,
+          bank_name: form.bank_name,
+          account_number: form.account_number,
+          account_name: form.account_name,
         },
       });
-      if (error) throw error;
       if (data?.authorization_url) {
-        window.open(data.authorization_url, '_blank');
+        window.open(data.authorization_url, '_blank', 'noopener,noreferrer');
         toast.success('Complete payment in Paystack to proceed!');
+        clearPaystackTimers();
+        pollIntervalRef.current = setInterval(async () => {
+          const res = await verifyPaystackReference(data.reference);
+          if (res.success) {
+            clearPaystackTimers();
+            if (markReferenceNotified(data.reference)) {
+              toast.success('🎉 Co-Owner payment confirmed & application submitted!');
+            }
+            if (mountedRef.current) {
+              onUpgraded();
+              setSubmitting(false);
+            }
+          }
+        }, 4500);
+        pollTimeoutRef.current = setTimeout(() => {
+          clearPaystackTimers();
+          if (mountedRef.current) setSubmitting(false);
+        }, 120000);
       }
     } catch (err: any) {
       toast.error(err.message);
-    } finally {
       setSubmitting(false);
     }
   };

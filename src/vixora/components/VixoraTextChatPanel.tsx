@@ -78,6 +78,7 @@ export interface ChatMessage {
     email: string;
     credits: number;
     walletBalance: number;
+    canAccessNairaWallet?: boolean;
     activeAdsCount: number;
     activeTasksCount: number;
     productsCount: number;
@@ -644,13 +645,14 @@ FIREBASE & AUDIO CAPABILITIES:
           accountOverviewResultData = {
             fullName: appContext.userFullName || 'Creator',
             email: 'Active Account',
-            credits: 1500,
-            walletBalance: 25000,
-            activeAdsCount: 3,
-            activeTasksCount: 5,
-            productsCount: 4,
-            unreadNotificationsCount: 2,
-            summaryText: 'Your GGD account is performing with active promotional campaigns, verified products, and strong wallet balance.'
+            credits: 0,
+            walletBalance: 0,
+            canAccessNairaWallet: false,
+            activeAdsCount: 0,
+            activeTasksCount: 0,
+            productsCount: 0,
+            unreadNotificationsCount: 0,
+            summaryText: 'Your GGD credit balance and campaign overview are synced.'
           };
         }
         actionBadgeText = '⚡ Real-Time GGD Account Overview Synced';
@@ -1325,15 +1327,17 @@ FIREBASE & AUDIO CAPABILITIES:
                       </span>
                     </div>
 
-                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1">
+                    <div className={`grid ${msg.accountOverviewResult.canAccessNairaWallet ? 'grid-cols-2 sm:grid-cols-4' : 'grid-cols-3'} gap-2 pt-1`}>
                       <div className="p-2.5 rounded-xl bg-white/5 border border-white/10 text-center">
                         <p className="text-[8.5px] font-bold text-slate-400 uppercase">Credit Wallet</p>
                         <p className="text-sm font-black text-amber-400 mt-0.5">{msg.accountOverviewResult.credits?.toLocaleString()} cr</p>
                       </div>
-                      <div className="p-2.5 rounded-xl bg-white/5 border border-white/10 text-center">
-                        <p className="text-[8.5px] font-bold text-slate-400 uppercase">Task Wallet</p>
-                        <p className="text-sm font-black text-emerald-400 mt-0.5">₦{msg.accountOverviewResult.walletBalance?.toLocaleString()}</p>
-                      </div>
+                      {msg.accountOverviewResult.canAccessNairaWallet && (
+                        <div className="p-2.5 rounded-xl bg-white/5 border border-white/10 text-center">
+                          <p className="text-[8.5px] font-bold text-slate-400 uppercase">Naira Wallet</p>
+                          <p className="text-sm font-black text-emerald-400 mt-0.5">₦{msg.accountOverviewResult.walletBalance?.toLocaleString()}</p>
+                        </div>
+                      )}
                       <div className="p-2.5 rounded-xl bg-white/5 border border-white/10 text-center">
                         <p className="text-[8.5px] font-bold text-slate-400 uppercase">Active Ads</p>
                         <p className="text-sm font-black text-sky-400 mt-0.5">{msg.accountOverviewResult.activeAdsCount}</p>

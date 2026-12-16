@@ -7,6 +7,13 @@ import { supabase } from "@/integrations/supabase/client";
 import { usePremiumSettings } from "@/hooks/usePremiumSettings";
 import { computeSafeCreditDeduction } from "@/lib/taskWorkflow";
 import { dispatchWebPushForUsers } from "@/services/pushNotificationService";
+import {
+  GGD_PAYSTACK_VERIFIED_EVENT,
+  PaystackVerifyResult,
+  initPaystackCheckout,
+  markReferenceNotified,
+  verifyPaystackReference,
+} from "@/services/paystackService";
 
 interface PremiumUpgradeProps {
   onUpgraded: () => void;
@@ -36,7 +43,16 @@ const PremiumUpgrade: React.FC<PremiumUpgradeProps> = ({ onUpgraded, credits, is
         setExpiresAt((data as any).premium_expires_at ?? null);
       }
     })();
-  }, [isPremium]);
+
+    const handleVerified = (e: Event) => {
+      const detail = (e as CustomEvent)?.detail as PaystackVerifyResult | undefined;
+      if (detail?.success && (detail.payment_type === 'premium_upgrade' || detail.payment_type === 'vendor_upgrade')) {
+        onUpgraded();
+      }
+    };
+    window.addEventListener(GGD_PAYSTACK_VERIFIED_EVENT, handleVerified);
+    return () => window.removeEventListener(GGD_PAYSTACK_VERIFIED_EVENT, handleVerified);
+  }, [isPremium, onUpgraded]);
 
   if (settings.loading) return null;
 
@@ -121,17 +137,33 @@ const PremiumUpgrade: React.FC<PremiumUpgradeProps> = ({ onUpgraded, credits, is
     try {
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) throw new Error('Not signed in');
-      const { data, error } = await supabase.functions.invoke('paystack-init', {
-        body: { amount: naira, email: user.email, type: 'premium_upgrade', metadata: { tier, callback_url: window.location.origin } },
+      const data = await initPaystackCheckout({
+        amount: naira,
+        email: user.email,
+        type: 'premium_upgrade',
+        metadata: { tier, callback_url: window.location.origin },
       });
-      if (error) throw error;
       if (data?.authorization_url) {
-        window.open(data.authorization_url, '_blank');
+        window.open(data.authorization_url, '_blank', 'noopener,noreferrer');
         toast.success('Complete payment in Paystack tab to activate.');
+        const pollId = setInterval(async () => {
+          const res = await verifyPaystackReference(data.reference);
+          if (res.success) {
+            clearInterval(pollId);
+            if (markReferenceNotified(data.reference)) {
+              toast.success(`👑 ${tierData.label} activated!`);
+            }
+            onUpgraded();
+            setLoading('');
+          }
+        }, 4500);
+        setTimeout(() => {
+          clearInterval(pollId);
+          setLoading('');
+        }, 120000);
       }
     } catch (err: any) {
       toast.error(err.message || 'Payment init failed');
-    } finally {
       setLoading('');
     }
   };

@@ -1,11 +1,18 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { CreditCard, Loader2, Zap } from "lucide-react";
+import { CreditCard, ExternalLink, Loader2, RefreshCw, Zap } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { notifyWalletCreditPush } from "@/services/pushNotificationService";
+import {
+  GGD_PAYSTACK_VERIFIED_EVENT,
+  PaystackVerifyResult,
+  initPaystackCheckout,
+  markReferenceNotified,
+  verifyPaystackReference,
+} from "@/services/paystackService";
 import gggCoin from '@/assets/ggg-credit.png';
 
 interface CreditFundingProps {
@@ -17,13 +24,126 @@ const CreditFunding = ({ credits, onCreditsUpdate }: CreditFundingProps) => {
   const [amount, setAmount] = useState('');
   const [exchangeRate, setExchangeRate] = useState(0.48);
   const [loading, setLoading] = useState(false);
+  const [verifying, setVerifying] = useState(false);
+  const [checkoutUrl, setCheckoutUrl] = useState<string | null>(null);
+  const [pendingRef, setPendingRef] = useState<string | null>(null);
+
+  const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const timeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const onCreditsUpdateRef = useRef(onCreditsUpdate);
+
+  useEffect(() => {
+    onCreditsUpdateRef.current = onCreditsUpdate;
+  }, [onCreditsUpdate]);
+
+  const stopPolling = useCallback(() => {
+    if (pollRef.current) {
+      clearInterval(pollRef.current);
+      pollRef.current = null;
+    }
+    if (timeoutRef.current) {
+      clearTimeout(timeoutRef.current);
+      timeoutRef.current = null;
+    }
+  }, []);
 
   useEffect(() => {
     supabase.from('app_settings').select('value').eq('key', 'credit_exchange_rate').maybeSingle()
       .then(({ data }) => { if (data?.value) setExchangeRate(parseFloat(data.value) || 0.48); });
-  }, []);
+    return () => stopPolling();
+  }, [stopPolling]);
 
-  const creditsToGet = amount ? Math.floor(Math.round((parseInt(amount) / exchangeRate) * 100) / 100) : 0;
+  const applyConfirmedPayment = useCallback(async (result: PaystackVerifyResult, expectedCredits?: number) => {
+    stopPolling();
+    setLoading(false);
+    setVerifying(false);
+    setCheckoutUrl(null);
+    setPendingRef(null);
+
+    const { data: { user } } = await supabase.auth.getUser();
+    let finalCredits = typeof result.new_credits === 'number' ? result.new_credits : undefined;
+    if (finalCredits === undefined && user) {
+      const { data: profile } = await supabase.from('profiles').select('credits').eq('user_id', user.id).single();
+      if (profile && typeof profile.credits === 'number') {
+        finalCredits = profile.credits;
+      }
+    }
+    if (typeof finalCredits === 'number') {
+      onCreditsUpdateRef.current(finalCredits);
+    }
+
+    const refKey = result.reference || '';
+    if (!refKey || markReferenceNotified(refKey)) {
+      const addedCount =
+        typeof result.credits_added === 'number' && result.credits_added > 0
+          ? result.credits_added
+          : expectedCredits || 0;
+      if (user) {
+        notifyWalletCreditPush({
+          userId: user.id,
+          title: '💰 GGG Credits Top-Up Confirmed!',
+          description: `${addedCount > 0 ? addedCount.toLocaleString() : 'Your'} GGG credits have been added to your vault.`,
+          type: 'wallet_credit',
+          url: '/?tab=wallet',
+        }).catch(() => {});
+      }
+      toast.success(
+        addedCount > 0
+          ? `🎉 ${addedCount.toLocaleString()} GGG credits added!`
+          : '🎉 GGG Credits top-up verified!'
+      );
+      setAmount('');
+    }
+  }, [stopPolling]);
+
+  const verifyPending = useCallback(async (ref: string, silent = true, expectedCredits?: number) => {
+    if (!ref) return false;
+    if (!silent) setVerifying(true);
+    try {
+      const result = await verifyPaystackReference(ref);
+      if (result.success) {
+        await applyConfirmedPayment(result, expectedCredits);
+        return true;
+      }
+      if (!silent) {
+        toast.info('Payment not confirmed yet. Complete checkout in Paystack and tap Verify again.');
+      }
+      return false;
+    } catch (err: any) {
+      if (!silent) {
+        toast.error(err?.message || 'Could not verify payment right now.');
+      }
+      return false;
+    } finally {
+      if (!silent) setVerifying(false);
+    }
+  }, [applyConfirmedPayment]);
+
+  useEffect(() => {
+    const handleVerifiedEvent = (event: Event) => {
+      const detail = (event as CustomEvent)?.detail as PaystackVerifyResult | undefined;
+      if (detail?.success && detail.payment_type === 'credit_purchase') {
+        void applyConfirmedPayment(detail);
+      }
+    };
+
+    const handleResumeCheck = () => {
+      if (pendingRef && (!document.visibilityState || document.visibilityState === 'visible')) {
+        void verifyPending(pendingRef, true);
+      }
+    };
+
+    window.addEventListener(GGD_PAYSTACK_VERIFIED_EVENT, handleVerifiedEvent);
+    window.addEventListener('focus', handleResumeCheck);
+    document.addEventListener('visibilitychange', handleResumeCheck);
+    return () => {
+      window.removeEventListener(GGD_PAYSTACK_VERIFIED_EVENT, handleVerifiedEvent);
+      window.removeEventListener('focus', handleResumeCheck);
+      document.removeEventListener('visibilitychange', handleResumeCheck);
+    };
+  }, [pendingRef, applyConfirmedPayment, verifyPending]);
+
+  const creditsToGet = amount ? Math.floor(Math.round((parseInt(amount, 10) / exchangeRate) * 100) / 100) : 0;
 
   const quickAmounts = [
     { label: '₦500', value: 500 },
@@ -33,7 +153,7 @@ const CreditFunding = ({ credits, onCreditsUpdate }: CreditFundingProps) => {
   ];
 
   const handlePay = async () => {
-    const nairaAmount = parseInt(amount);
+    const nairaAmount = parseInt(amount, 10);
     if (!nairaAmount || nairaAmount < exchangeRate) {
       toast.error(`Minimum amount is ₦${exchangeRate}`);
       return;
@@ -43,44 +163,30 @@ const CreditFunding = ({ credits, onCreditsUpdate }: CreditFundingProps) => {
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) throw new Error('Not logged in');
 
-      const { data, error } = await supabase.functions.invoke('paystack-init', {
-        body: {
-          amount: nairaAmount,
-          email: user.email,
-          type: 'credit_purchase',
-          metadata: {
-            credits_amount: creditsToGet,
-            callback_url: window.location.origin,
-          },
+      const data = await initPaystackCheckout({
+        amount: nairaAmount,
+        email: user.email,
+        type: 'credit_purchase',
+        metadata: {
+          credits_amount: creditsToGet,
+          callback_url: window.location.origin,
         },
       });
 
-      if (error) throw error;
-      if (data?.authorization_url) {
-        window.open(data.authorization_url, '_blank');
-        toast.success('Checkout opened — complete and return.');
-        const checkInterval = setInterval(async () => {
-          const { data: verifyData } = await supabase.functions.invoke('paystack-verify', {
-            body: { reference: data.reference },
-          });
-          if (verifyData?.success) {
-            clearInterval(checkInterval);
-            const { data: profile } = await supabase.from('profiles').select('credits').eq('user_id', user.id).single();
-            if (profile) onCreditsUpdate(profile.credits);
-            notifyWalletCreditPush({
-              userId: user.id,
-              title: '💰 GGG Credits Top-Up Confirmed!',
-              description: `${creditsToGet.toLocaleString()} GGG credits have been added to your vault.`,
-              type: 'wallet_credit',
-              url: '/?tab=wallet',
-            }).catch(() => {});
-            toast.success(`🎉 ${creditsToGet} GGG credits added!`);
-            setAmount('');
-            setLoading(false);
-          }
-        }, 5000);
-        setTimeout(() => { clearInterval(checkInterval); setLoading(false); }, 120000);
-      }
+      setCheckoutUrl(data.authorization_url);
+      setPendingRef(data.reference);
+
+      window.open(data.authorization_url, '_blank', 'noopener,noreferrer');
+      toast.success('Checkout opened — complete payment and return. Credits sync automatically.');
+
+      stopPolling();
+      pollRef.current = setInterval(() => {
+        void verifyPending(data.reference, true, creditsToGet);
+      }, 4500);
+      timeoutRef.current = setTimeout(() => {
+        stopPolling();
+        setLoading(false);
+      }, 180000);
     } catch (err: any) {
       toast.error(err.message || 'Checkout failed');
       setLoading(false);
@@ -141,6 +247,40 @@ const CreditFunding = ({ credits, onCreditsUpdate }: CreditFundingProps) => {
               </div>
             </div>
           )}
+
+          {checkoutUrl && pendingRef && (
+            <div className="rounded-xl border border-orange-300 bg-orange-50/70 p-3 space-y-2">
+              <div className="flex items-center justify-between text-xs font-bold text-orange-800">
+                <span className="flex items-center gap-1.5">
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  Awaiting Paystack confirmation…
+                </span>
+                <span className="text-[10px] font-mono opacity-80 truncate max-w-[130px]">{pendingRef}</span>
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <a
+                  href={checkoutUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center justify-center gap-1.5 h-9 px-3 rounded-lg border border-orange-300 bg-white text-xs font-bold text-orange-800 hover:bg-orange-50"
+                >
+                  <ExternalLink className="h-3.5 w-3.5" />
+                  Open Checkout
+                </a>
+                <Button
+                  type="button"
+                  size="sm"
+                  disabled={verifying}
+                  onClick={() => void verifyPending(pendingRef, false, creditsToGet)}
+                  className="h-9 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold"
+                >
+                  {verifying ? <Loader2 className="h-3.5 w-3.5 mr-1 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5 mr-1" />}
+                  I&apos;ve Paid — Verify
+                </Button>
+              </div>
+            </div>
+          )}
+
           <Button onClick={handlePay} disabled={loading || !creditsToGet}
             className="w-full bg-gradient-to-r from-orange-500 to-red-600 text-white rounded-xl h-11 shadow-lg shadow-orange-500/30 font-bold">
             {loading ? <Loader2 className="h-4 w-4 mr-2 animate-spin" /> : <Zap className="h-4 w-4 mr-2" />}

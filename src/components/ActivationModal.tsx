@@ -30,6 +30,11 @@ import {
   dispatchActivationUpdated,
   fetchActivationSnapshot,
 } from '@/hooks/useActivationStatus';
+import {
+  initPaystackCheckout,
+  markReferenceNotified,
+  verifyPaystackReference,
+} from '@/services/paystackService';
 
 interface ActivationModalProps {
   open: boolean;
@@ -128,11 +133,10 @@ const ActivationModal: React.FC<ActivationModalProps> = ({
     if (!ref) return false;
     if (!silent) setVerifying(true);
     try {
-      const { data, error } = await supabase.functions.invoke('paystack-verify', {
-        body: { reference: ref },
-      });
+      const data = await verifyPaystackReference(ref);
 
-      if (!error && data?.success) {
+      if (data?.success) {
+        markReferenceNotified(ref);
         await handleSuccess(data?.new_credits);
         return true;
       }
@@ -176,22 +180,16 @@ const ActivationModal: React.FC<ActivationModalProps> = ({
         return;
       }
 
-      const { data, error } = await supabase.functions.invoke('paystack-init', {
-        body: {
-          amount: feeAmount,
-          email: user.email,
-          type: 'user_activation',
-          metadata: {
-            user_id: user.id,
-            bonus_credits: bonusCredits,
-            callback_url: window.location.origin,
-          },
+      const data = await initPaystackCheckout({
+        amount: feeAmount,
+        email: user.email,
+        type: 'user_activation',
+        metadata: {
+          user_id: user.id,
+          bonus_credits: bonusCredits,
+          callback_url: window.location.origin,
         },
       });
-
-      if (error || !data?.authorization_url) {
-        throw new Error(error?.message || data?.error || 'Could not initialize Paystack checkout');
-      }
 
       setCheckoutUrl(data.authorization_url);
       setPaymentRef(data.reference);

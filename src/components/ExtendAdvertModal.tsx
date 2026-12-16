@@ -8,6 +8,7 @@ import { Calendar, Clock, Coins, CreditCard, Sparkles, CheckCircle2, Loader2, Ar
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { playRewardSound } from "@/lib/soundEffects";
+import { initPaystackCheckout } from "@/services/paystackService";
 
 export interface ExtendableAd {
   id: string;
@@ -114,28 +115,20 @@ export const ExtendAdvertModal: React.FC<ExtendAdvertModalProps> = ({
         onSuccess(updatedAd);
         onOpenChange(false);
       } else {
-        // Paystack flow for direct cash renewal
-        const { data: initData, error: initError } = await supabase.functions.invoke('paystack-init', {
-          body: {
-            amount: currentPkg.naira,
+        const initData = await initPaystackCheckout({
+          amount: currentPkg.naira,
+          email: user.email,
+          type: 'ad_extension',
+          metadata: {
+            ad_id: ad.id,
+            days: currentPkg.days,
+            type: 'ad_extension',
             purpose: `Extend Advert: ${ad.title} (${currentPkg.days} days)`,
-            metadata: {
-              ad_id: ad.id,
-              days: currentPkg.days,
-              type: 'ad_extension'
-            }
-          }
+            callback_url: window.location.origin,
+          },
         });
 
-        if (initError || !initData?.authorization_url) {
-          // Fallback or message
-          toast.info("Paystack gateway initialized. If redirection does not occur, please use wallet credits.");
-          if (initData?.authorization_url) {
-            window.location.href = initData.authorization_url;
-          }
-        } else {
-          window.location.href = initData.authorization_url;
-        }
+        window.location.href = initData.authorization_url;
       }
     } catch (err: any) {
       console.error("Ad extension failed:", err);

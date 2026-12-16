@@ -85,6 +85,12 @@ import {
 import BusinessInsideModule from "@/components/growth/BusinessInsideModule";
 import { useVerifiedBusinessAccess } from "@/hooks/useVerifiedBusinessAccess";
 import { GGD_TASK_WALLET_UPDATED_EVENT } from "@/components/TaskWalletFunding";
+import {
+  GGD_PAYSTACK_VERIFIED_EVENT,
+  PaystackVerifyResult,
+  markReferenceNotified,
+  resumePendingPaystackVerifications,
+} from "@/services/paystackService";
 
 interface Ad {
   id: string;
@@ -419,6 +425,71 @@ const Dashboard = ({ onLogout, userEmail, initialTab }: DashboardProps) => {
     };
   }, [isVerifiedBusiness, currentUserId]);
 
+  const applyPaystackOutcome = (result: PaystackVerifyResult) => {
+    if (!result?.success) return;
+
+    if (typeof result.new_credits === 'number') {
+      setCredits(safeNonNegativeInt(result.new_credits, 0));
+    }
+
+    if (
+      isVerifiedBusiness &&
+      result.is_verified_business !== false &&
+      typeof result.wallet_balance === 'number'
+    ) {
+      setWalletBalance(result.wallet_balance);
+    }
+
+    if (result.payment_type === 'premium_upgrade' || result.payment_type === 'vendor_upgrade') {
+      setIsPremium(true);
+    }
+
+    if (result.payment_type === 'ad_extension') {
+      void fetchAds();
+    }
+
+    if (result.reference && markReferenceNotified(result.reference)) {
+      if (result.payment_type === 'task_wallet_funding' && isVerifiedBusiness && result.is_verified_business !== false) {
+        toast.success(`🎉 +₦${Number(result.amount_naira || 0).toLocaleString()} credited to your Naira Wallet!`);
+      } else if (typeof result.credits_added === 'number' && result.credits_added > 0) {
+        toast.success(`🎉 +${result.credits_added.toLocaleString()} GGG Credits credited to your wallet!`);
+      } else if (result.payment_type === 'premium_upgrade' || result.payment_type === 'vendor_upgrade') {
+        toast.success('🎉 Premium access activated!');
+      } else if (result.payment_type === 'user_activation' || result.activated) {
+        toast.success('🎉 Account activated!');
+      } else if (result.payment_type === 'ad_extension') {
+        toast.success('🎉 Campaign extension confirmed!');
+      }
+    }
+  };
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+
+    const handleVerifiedEvent = (event: Event) => {
+      const detail = (event as CustomEvent)?.detail as PaystackVerifyResult | undefined;
+      if (detail?.success) {
+        applyPaystackOutcome(detail);
+      }
+    };
+
+    const handleResumeCheck = () => {
+      if (currentUserId && !document.hidden) {
+        void resumePendingPaystackVerifications(currentUserId);
+      }
+    };
+
+    window.addEventListener(GGD_PAYSTACK_VERIFIED_EVENT, handleVerifiedEvent);
+    window.addEventListener('focus', handleResumeCheck);
+    document.addEventListener('visibilitychange', handleResumeCheck);
+
+    return () => {
+      window.removeEventListener(GGD_PAYSTACK_VERIFIED_EVENT, handleVerifiedEvent);
+      window.removeEventListener('focus', handleResumeCheck);
+      document.removeEventListener('visibilitychange', handleResumeCheck);
+    };
+  }, [currentUserId, isVerifiedBusiness]);
+
   const [searchParams] = useSearchParams();
 
   useEffect(() => {
@@ -615,6 +686,8 @@ const Dashboard = ({ onLogout, userEmail, initialTab }: DashboardProps) => {
 
       await fetchAds();
       await fetchApiKeys();
+      // Recover any Paystack redirect reference (?reference= / ?trxref=) or pending refs
+      void resumePendingPaystackVerifications(user.id);
     } catch (criticalErr) {
       console.warn('initDashboard non-blocking error handled:', criticalErr);
     } finally {

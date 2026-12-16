@@ -6,6 +6,8 @@ import { supabase } from '@/integrations/supabase/client';
 import { VixoraTextChatPanel } from './VixoraTextChatPanel';
 import { VixoraAppContext } from '../services/vixoraAgentTools';
 import { getStoredVixoraModel, getVixoraModelOption } from '@/lib/vixoraModels';
+import { getUserVerificationRecord } from '@/services/businessVerificationEngine';
+import { isBusinessVerified } from '@/lib/businessAccess';
 
 export interface VixoraChatWorkspaceProps {
   embedded?: boolean;
@@ -106,6 +108,7 @@ export const VixoraChatWorkspace: React.FC<VixoraChatWorkspaceProps> = ({
             email: userEmail || 'Guest',
             credits: 0,
             walletBalance: 0,
+            canAccessNairaWallet: false,
             activeAdsCount: 0,
             activeTasksCount: 0,
             productsCount: 0,
@@ -114,9 +117,17 @@ export const VixoraChatWorkspace: React.FC<VixoraChatWorkspaceProps> = ({
           };
         }
 
-        const [profRes, walletRes, adsRes, tasksRes, listingsRes, notifRes] = await Promise.all([
-          supabase.from('profiles').select('display_name, credits').eq('user_id', user.id).maybeSingle(),
-          supabase.from('task_wallets').select('balance').eq('user_id', user.id).maybeSingle(),
+        const [profRes, bizRes, verifRec, adsRes, tasksRes, listingsRes, notifRes] = await Promise.all([
+          supabase
+            .from('profiles')
+            .select('display_name, credits, is_verified, verification_status')
+            .eq('user_id', user.id)
+            .maybeSingle(),
+          (supabase.from('business_profiles') as any)
+            .select('is_verified, verification_status')
+            .eq('user_id', user.id)
+            .maybeSingle(),
+          getUserVerificationRecord(user.id),
           supabase.from('ads').select('id, is_active').eq('user_id', user.id),
           supabase.from('tasks').select('id, is_active').eq('creator_id', user.id),
           (supabase.from('business_listings') as any).select('id').eq('user_id', user.id),
@@ -127,8 +138,26 @@ export const VixoraChatWorkspace: React.FC<VixoraChatWorkspaceProps> = ({
             .eq('is_read', false),
         ]);
 
+        const canAccessNairaWallet = isBusinessVerified({
+          profileIsVerified: (profRes.data as any)?.is_verified,
+          profileVerificationStatus: (profRes.data as any)?.verification_status,
+          businessProfileIsVerified: bizRes.data?.is_verified,
+          businessProfileVerificationStatus: bizRes.data?.verification_status,
+          verificationBadgeGranted: verifRec?.verified_badge_granted,
+          verificationStatus: verifRec?.status,
+        });
+
+        let walletBalance = 0;
+        if (canAccessNairaWallet) {
+          const { data: walletData } = await supabase
+            .from('task_wallets')
+            .select('balance')
+            .eq('user_id', user.id)
+            .maybeSingle();
+          walletBalance = Number(walletData?.balance || 0);
+        }
+
         const credits = Number(profRes.data?.credits || 0);
-        const walletBalance = Number(walletRes.data?.balance || 0);
         const activeAdsCount = (adsRes.data || []).filter((a: any) => a.is_active).length;
         const activeTasksCount = (tasksRes.data || []).filter((t: any) => t.is_active).length;
         const productsCount = (listingsRes.data || []).length;
@@ -139,11 +168,14 @@ export const VixoraChatWorkspace: React.FC<VixoraChatWorkspaceProps> = ({
           email: user.email || userEmail || 'Active Account',
           credits,
           walletBalance,
+          canAccessNairaWallet,
           activeAdsCount,
           activeTasksCount,
           productsCount,
           unreadNotificationsCount,
-          summaryText: `You have ${credits.toLocaleString()} GGG credits, ₦${walletBalance.toLocaleString()} in your task wallet, ${activeAdsCount} active banner ads, and ${productsCount} storefront listings.`,
+          summaryText: canAccessNairaWallet
+            ? `You have ${credits.toLocaleString()} GGG credits, ₦${walletBalance.toLocaleString()} in your task wallet, ${activeAdsCount} active banner ads, and ${productsCount} storefront listings.`
+            : `You have ${credits.toLocaleString()} GGG credits, ${activeAdsCount} active banner ads, and ${productsCount} storefront listings.`,
         };
       },
       listUserProducts: async () => {

@@ -29,6 +29,7 @@ import { registerLocationRoutes } from './src/server/locationRoutes';
 import { registerJingleRoutes } from './src/server/jingleRoutes';
 import { registerPresenceRoutes } from './src/server/presenceRoutes';
 import { registerLinkPreviewRoutes } from './src/server/linkPreviewRoutes';
+import { registerPaystackRoutes } from './src/server/paystackRoutes';
 import { handleVixoraApiRequest } from './src/lib/vixoraServerHandler';
 import { normalizeAdAnimationType, normalizeAdCreativeMeta } from './src/lib/adAnimation';
 
@@ -55,7 +56,12 @@ function getPort(): number {
 
 const PORT = getPort();
 
-app.use(express.json({ limit: '50mb' }));
+app.use(express.json({
+  limit: '50mb',
+  verify: (req: any, _res, buf) => {
+    req.rawBody = buf;
+  },
+}));
 app.use(express.urlencoded({ extended: true, limit: '50mb' }));
 
 // Ensure upload directories exist and serve statically
@@ -1101,12 +1107,12 @@ async function getPaystackSecretKey(overrideKey?: string): Promise<string | null
   }
 
   try {
-    const supabaseUrl = process.env.VITE_SUPABASE_URL || "https://sdgxpquruczhkpyhjaxn.supabase.co";
-    const supabaseKey = process.env.VITE_SUPABASE_PUBLISHABLE_KEY || "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InNkZ3hwcXVydWN6aGtweWhqYXhuIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzg3NDA5MTIsImV4cCI6MjA5NDMxNjkxMn0.HwJv2cazvcLAbN1YkiwrMZ07HA5Kt0jq-OSUHQ3BB20";
+    const { url: supabaseUrl, key: supabaseKey } = getServerSupabaseConfig();
+    const bearer = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim() || supabaseKey;
     const resp = await fetch(`${supabaseUrl}/rest/v1/app_settings?key=in.(paystack_secret_key,paystack_live_secret_key,paystack_key,paystack_test_secret_key)&select=value`, {
       headers: {
-        'apikey': supabaseKey,
-        'Authorization': `Bearer ${supabaseKey}`
+        'apikey': bearer,
+        'Authorization': `Bearer ${bearer}`
       }
     });
     if (resp.ok) {
@@ -4038,6 +4044,18 @@ async function startServer() {
     console.log('[LinkPreview Engine] Chat link review routes registered successfully');
   } catch (linkPreviewErr) {
     console.warn('[LinkPreview Engine] Route registration notice:', linkPreviewErr);
+  }
+
+  // Register Paystack Funding, Verification & Idempotent Webhook Routes
+  try {
+    registerPaystackRoutes(app, {
+      verifyServerUserToken,
+      getServerSupabaseConfig,
+      getPaystackSecretKey,
+    });
+    console.log('[Paystack Engine] Checkout, verification & webhook routes registered successfully');
+  } catch (paystackErr) {
+    console.warn('[Paystack Engine] Route registration notice:', paystackErr);
   }
 
   const { distPath, indexHtmlPath, exists } = getDistPaths();

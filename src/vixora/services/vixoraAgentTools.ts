@@ -44,6 +44,7 @@ export interface VixoraAppContext {
     email: string;
     credits: number;
     walletBalance: number;
+    canAccessNairaWallet?: boolean;
     activeAdsCount: number;
     activeTasksCount: number;
     productsCount: number;
@@ -818,13 +819,14 @@ export const VIXORA_AGENT_TOOLS: VixoraToolDefinition[] = [
         overview = {
           fullName: ctx.userFullName || 'Valued Creator',
           email: 'Active Account',
-          credits: 1500,
-          walletBalance: 25000,
-          activeAdsCount: 3,
-          activeTasksCount: 5,
-          productsCount: 4,
-          unreadNotificationsCount: 2,
-          summaryText: `Your GGD Ad Network account is active and performing strongly! You have 1,500 promotional credits and ₦25,000 in your task wallet. 3 banner campaigns are actively generating impressions.`
+          credits: 0,
+          walletBalance: 0,
+          canAccessNairaWallet: false,
+          activeAdsCount: 0,
+          activeTasksCount: 0,
+          productsCount: 0,
+          unreadNotificationsCount: 0,
+          summaryText: `Your GGD Ad Network account overview is ready.`
         };
       }
 

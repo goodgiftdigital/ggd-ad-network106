@@ -14,11 +14,19 @@ import {
   RefreshCw,
   CheckCircle2,
   Briefcase,
+  ExternalLink,
 } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { notifyWalletCreditPush } from "@/services/pushNotificationService";
 import { useVerifiedBusinessAccess } from "@/hooks/useVerifiedBusinessAccess";
+import {
+  GGD_PAYSTACK_VERIFIED_EVENT,
+  PaystackVerifyResult,
+  initPaystackCheckout,
+  markReferenceNotified,
+  verifyPaystackReference,
+} from "@/services/paystackService";
 
 const WHATSAPP_NUMBER = '2348131107416';
 export const GGD_TASK_WALLET_UPDATED_EVENT = 'ggd_task_wallet_updated';
@@ -53,13 +61,29 @@ const TaskWalletFunding: React.FC<TaskWalletFundingProps> = ({
   const [refreshing, setRefreshing] = useState(false);
   const [amount, setAmount] = useState('');
   const [paying, setPaying] = useState(false);
+  const [verifying, setVerifying] = useState(false);
+  const [checkoutUrl, setCheckoutUrl] = useState<string | null>(null);
+  const [pendingRef, setPendingRef] = useState<string | null>(null);
   const [showWa, setShowWa] = useState(false);
   const [waNote, setWaNote] = useState('');
 
+  const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const timeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const onWalletUpdatedRef = useRef(onWalletUpdated);
   useEffect(() => {
     onWalletUpdatedRef.current = onWalletUpdated;
   }, [onWalletUpdated]);
+
+  const stopPolling = useCallback(() => {
+    if (pollRef.current) {
+      clearInterval(pollRef.current);
+      pollRef.current = null;
+    }
+    if (timeoutRef.current) {
+      clearTimeout(timeoutRef.current);
+      timeoutRef.current = null;
+    }
+  }, []);
 
   const broadcastWallet = useCallback((nextWallet: any) => {
     onWalletUpdatedRef.current?.(nextWallet);
@@ -154,12 +178,13 @@ const TaskWalletFunding: React.FC<TaskWalletFundingProps> = ({
 
     return () => {
       mounted = false;
+      stopPolling();
       window.removeEventListener(GGD_TASK_WALLET_UPDATED_EVENT, handleExternalUpdate);
       if (channel) {
         void supabase.removeChannel(channel);
       }
     };
-  }, [checkingAccess, canAccessNairaWallet, fetchData, broadcastWallet]);
+  }, [checkingAccess, canAccessNairaWallet, fetchData, broadcastWallet, stopPolling]);
 
   const quickAmounts = [
     { label: '₦1,000', value: 1000 },
@@ -173,6 +198,86 @@ const TaskWalletFunding: React.FC<TaskWalletFundingProps> = ({
   const totalSpent = Number(wallet?.total_spent || 0);
   const costNaira = Number(campaignCostNaira || 0);
   const shortfallNaira = costNaira > walletBalance ? Math.ceil(costNaira - walletBalance) : 0;
+
+  const applyConfirmedWalletFunding = useCallback(async (result: PaystackVerifyResult, expectedNaira?: number) => {
+    stopPolling();
+    setPaying(false);
+    setVerifying(false);
+    setCheckoutUrl(null);
+    setPendingRef(null);
+
+    await fetchData(true);
+
+    const refKey = result.reference || '';
+    if (!refKey || markReferenceNotified(refKey)) {
+      const creditedAmount = Number(result.amount_naira || expectedNaira || 0);
+      const { data: { user } } = await supabase.auth.getUser();
+      if (user) {
+        notifyWalletCreditPush({
+          userId: user.id,
+          title: 'Naira Wallet Credited!',
+          description: `₦${creditedAmount.toLocaleString()} has been verified and added to your Syndicate Naira Wallet.`,
+          type: 'wallet_credit',
+          url: '/?tab=business-tasks',
+        }).catch(() => {});
+      }
+      toast.success(
+        creditedAmount > 0
+          ? `₦${creditedAmount.toLocaleString()} added to your Naira Wallet!`
+          : 'Syndicate Naira Wallet top-up verified!'
+      );
+      setAmount('');
+    }
+  }, [stopPolling, fetchData]);
+
+  const verifyPendingWalletPayment = useCallback(async (ref: string, silent = true, expectedNaira?: number) => {
+    if (!ref) return false;
+    if (!silent) setVerifying(true);
+    try {
+      const result = await verifyPaystackReference(ref);
+      if (result.success) {
+        await applyConfirmedWalletFunding(result, expectedNaira);
+        return true;
+      }
+      if (!silent) {
+        toast.info('Payment not confirmed yet. Complete checkout in Paystack and tap Verify again.');
+      }
+      return false;
+    } catch (err: any) {
+      if (!silent) {
+        toast.error(err?.message || 'Could not verify payment right now.');
+      }
+      return false;
+    } finally {
+      if (!silent) setVerifying(false);
+    }
+  }, [applyConfirmedWalletFunding]);
+
+  useEffect(() => {
+    if (!canAccessNairaWallet) return;
+
+    const handleVerifiedEvent = (event: Event) => {
+      const detail = (event as CustomEvent)?.detail as PaystackVerifyResult | undefined;
+      if (detail?.success && detail.payment_type === 'task_wallet_funding') {
+        void applyConfirmedWalletFunding(detail);
+      }
+    };
+
+    const handleResumeCheck = () => {
+      if (pendingRef && (!document.visibilityState || document.visibilityState === 'visible')) {
+        void verifyPendingWalletPayment(pendingRef, true);
+      }
+    };
+
+    window.addEventListener(GGD_PAYSTACK_VERIFIED_EVENT, handleVerifiedEvent);
+    window.addEventListener('focus', handleResumeCheck);
+    document.addEventListener('visibilitychange', handleResumeCheck);
+    return () => {
+      window.removeEventListener(GGD_PAYSTACK_VERIFIED_EVENT, handleVerifiedEvent);
+      window.removeEventListener('focus', handleResumeCheck);
+      document.removeEventListener('visibilitychange', handleResumeCheck);
+    };
+  }, [canAccessNairaWallet, pendingRef, applyConfirmedWalletFunding, verifyPendingWalletPayment]);
 
   const fundViaPaystack = async () => {
     if (!canAccessNairaWallet) {
@@ -188,32 +293,28 @@ const TaskWalletFunding: React.FC<TaskWalletFundingProps> = ({
     try {
       const { data: { user } } = await supabase.auth.getUser();
       if (!user) throw new Error('Not logged in');
-      const { data, error } = await supabase.functions.invoke('paystack-init', {
-        body: { amount: nairaAmount, email: user.email, type: 'task_wallet_funding', metadata: { callback_url: window.location.origin } },
+
+      const data = await initPaystackCheckout({
+        amount: nairaAmount,
+        email: user.email,
+        type: 'task_wallet_funding',
+        metadata: { callback_url: window.location.origin },
       });
-      if (error) throw error;
-      if (data?.authorization_url) {
-        window.open(data.authorization_url, '_blank', 'noopener,noreferrer');
-        toast.success('Checkout opened — complete payment and return.');
-        const checkInterval = setInterval(async () => {
-          const { data: verifyData } = await supabase.functions.invoke('paystack-verify', { body: { reference: data.reference } });
-          if (verifyData?.success) {
-            clearInterval(checkInterval);
-            await fetchData(true);
-            notifyWalletCreditPush({
-              userId: user.id,
-              title: 'Naira Wallet Credited!',
-              description: `₦${nairaAmount.toLocaleString()} has been verified and added to your Syndicate Naira Wallet.`,
-              type: 'wallet_credit',
-              url: '/?tab=business-tasks',
-            }).catch(() => {});
-            toast.success(`₦${nairaAmount.toLocaleString()} added to your Naira Wallet!`);
-            setAmount('');
-            setPaying(false);
-          }
-        }, 5000);
-        setTimeout(() => { clearInterval(checkInterval); setPaying(false); }, 120000);
-      }
+
+      setCheckoutUrl(data.authorization_url);
+      setPendingRef(data.reference);
+
+      window.open(data.authorization_url, '_blank', 'noopener,noreferrer');
+      toast.success('Checkout opened — complete payment and return. Your Naira Wallet syncs automatically.');
+
+      stopPolling();
+      pollRef.current = setInterval(() => {
+        void verifyPendingWalletPayment(data.reference, true, nairaAmount);
+      }, 4500);
+      timeoutRef.current = setTimeout(() => {
+        stopPolling();
+        setPaying(false);
+      }, 180000);
     } catch (err: any) {
       toast.error(err.message || 'Checkout failed');
       setPaying(false);
@@ -406,6 +507,39 @@ const TaskWalletFunding: React.FC<TaskWalletFundingProps> = ({
               </p>
             </div>
           )}
+          {checkoutUrl && pendingRef && (
+            <div className="rounded-xl border border-emerald-500/35 bg-emerald-500/10 p-3 space-y-2">
+              <div className="flex items-center justify-between text-xs font-bold text-emerald-700 dark:text-emerald-300">
+                <span className="flex items-center gap-1.5">
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  Awaiting Paystack confirmation…
+                </span>
+                <span className="text-[10px] font-mono opacity-80 truncate max-w-[130px]">{pendingRef}</span>
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <a
+                  href={checkoutUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center justify-center gap-1.5 h-9 px-3 rounded-lg border border-emerald-500/40 bg-background text-xs font-bold text-emerald-700 dark:text-emerald-300"
+                >
+                  <ExternalLink className="h-3.5 w-3.5" />
+                  Open Checkout
+                </a>
+                <Button
+                  type="button"
+                  size="sm"
+                  disabled={verifying}
+                  onClick={() => void verifyPendingWalletPayment(pendingRef, false)}
+                  className="h-9 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold"
+                >
+                  {verifying ? <Loader2 className="h-3.5 w-3.5 mr-1 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5 mr-1" />}
+                  I&apos;ve Paid — Verify
+                </Button>
+              </div>
+            </div>
+          )}
+
           <Button
             type="button"
             onClick={fundViaPaystack}

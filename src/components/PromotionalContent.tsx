@@ -293,16 +293,16 @@ const PromotionalContent: React.FC<PromotionalContentProps> = ({ initialTab = 'r
               <Sparkles className="h-5 w-5" />
             </div>
             <div>
-              <h1 className="text-lg sm:text-xl font-black text-foreground">Share & Earn Program</h1>
+              <h1 className="text-lg sm:text-xl font-black text-foreground">Share &amp; Earn Program</h1>
               <p className="text-xs text-muted-foreground">
-                Grow your network, share promotional materials, and earn {percentage}% commission.
+                Grow your direct referrals, share promo materials, and earn {percentage}% of GGD&apos;s net receipt on qualifying paid transactions.
               </p>
             </div>
           </div>
         </div>
         <div className="flex items-center gap-2">
           <Badge className="bg-orange-500/10 text-orange-600 border border-orange-500/20 text-xs font-bold py-1 px-3 rounded-full">
-            {percentage}% Lifetime Bonus
+            {percentage}% Net Commission
           </Badge>
         </div>
       </div>
@@ -823,7 +823,7 @@ const PromotionalContent: React.FC<PromotionalContentProps> = ({ initialTab = 'r
                     What is Share & Earn?
                   </div>
                   <p className="text-xs text-muted-foreground leading-relaxed">
-                    Share & Earn is GGD AD Network’s native affiliate growth program. It allows any member—whether you're a business, a syndicate earner, or a general user—to earn continuous commission credits by recommending the platform to friends, creators, and local businesses.
+                    Share &amp; Earn is GGD AD Network&apos;s one-level partner commission program. It allows any member—whether a business, promoter, or individual—to earn referral commissions when people they directly invite complete qualifying paid transactions.
                   </p>
                 </div>
 
@@ -833,35 +833,35 @@ const PromotionalContent: React.FC<PromotionalContentProps> = ({ initialTab = 'r
                     What Can You Share?
                   </div>
                   <p className="text-xs text-muted-foreground leading-relaxed">
-                    You can share your unique referral link, your 6-digit referral code, pre-written high-converting WhatsApp messages, or high-definition promotional flyers designed specifically for WhatsApp Status and Instagram Stories.
+                    You can share your unique referral link, your referral code, pre-written high-converting WhatsApp messages, or high-definition promotional flyers designed specifically for WhatsApp Status and Instagram Stories.
                   </p>
                 </div>
 
                 <div className="p-4 rounded-xl border border-border bg-card space-y-2">
                   <div className="flex items-center gap-2 font-bold text-sm text-foreground">
                     <span className="w-6 h-6 rounded-full bg-orange-500 text-white flex items-center justify-center text-xs font-bold">3</span>
-                    How Attribution Works
+                    How One-Level Attribution Works
                   </div>
                   <p className="text-xs text-muted-foreground leading-relaxed">
-                    When an invited user clicks your link, the URL parameter <code className="bg-muted px-1.5 py-0.5 rounded font-mono">?ref=CODE</code> automatically locks in your referral attribution. If they register manually, they can enter your referral code in the registration field. Once registered, their account is permanently linked to your community.
+                    When an invited user clicks your link, the URL parameter <code className="bg-muted px-1.5 py-0.5 rounded font-mono">?ref=CODE</code> locks in direct referral attribution. Only the direct referrer earns commission—multi-level downlines do not generate payouts.
                   </p>
                 </div>
 
                 <div className="p-4 rounded-xl border border-border bg-card space-y-2">
                   <div className="flex items-center gap-2 font-bold text-sm text-foreground">
                     <span className="w-6 h-6 rounded-full bg-orange-500 text-white flex items-center justify-center text-xs font-bold">4</span>
-                    When & How Do You Earn?
+                    When &amp; How Do You Earn?
                   </div>
                   <p className="text-xs text-muted-foreground leading-relaxed">
-                    You earn a live <strong>{percentage}%</strong> commission bonus in GGD Credits whenever your referred users fund their wallet or earn credits through task completions. The credits are credited in real time to your Credit Wallet balance.
+                    You earn <strong>{percentage}%</strong> of GGD&apos;s actual net receipt after gateway charges whenever a direct referral completes a verified qualifying payment (such as Naira wallet funding, ad purchases, account activation, or paid plans). Daily task rewards, bonuses, and free credits never generate referral commissions.
                   </p>
                 </div>
               </div>
 
               <div className="p-4 rounded-xl bg-muted/40 border border-border space-y-2">
-                <h4 className="text-xs font-bold uppercase tracking-wider text-foreground">Where can you spend referral credits?</h4>
+                <h4 className="text-xs font-bold uppercase tracking-wider text-foreground">Dedicated Referral Earnings Ledger</h4>
                 <p className="text-xs text-muted-foreground leading-relaxed">
-                  Your referral credits function exactly like standard platform credits. You can use them to purchase banner advertising, broadcast campaigns across the network, unlock premium AI tools, or promote your verified business storefront!
+                  All referral commissions are recorded in your dedicated Referral Earnings balance—completely separate from daily task earnings—and show full transparency for gross payment, gateway fees, net receipt, and any refund reversals.
                 </p>
               </div>
             </CardContent>

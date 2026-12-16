@@ -142,4 +142,57 @@ export function registerPaystackRoutes(app: Express, deps: PaystackRouteDeps) {
       return res.status(500).json({ error: err?.message || 'Webhook processing error' });
     }
   });
+
+  // POST /api/paystack/referral-reverse — Admin-only manual referral commission reversal
+  app.post('/api/paystack/referral-reverse', async (req: Request, res: Response) => {
+    try {
+      const auth = await deps.verifyServerUserToken(req);
+      if (!auth.ok || !auth.userId) {
+        return res.status(auth.status).json({ error: auth.error || 'Unauthorized' });
+      }
+      if (!auth.isAdmin) {
+        return res.status(403).json({ error: 'Forbidden: Admin access required' });
+      }
+
+      const paymentReference = String(req.body?.paymentReference || req.body?.payment_reference || '').trim();
+      const reason = String(req.body?.reason || '').trim();
+      if (!paymentReference || !reason) {
+        return res.status(400).json({ error: 'paymentReference and reason are required' });
+      }
+
+      const { url: supabaseUrl, key: supabaseAnonKey } = deps.getServerSupabaseConfig();
+      const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
+
+      if (serviceRoleKey) {
+        const db = createSupabaseRestPaystackDb(supabaseUrl, serviceRoleKey);
+        if (typeof db.reverseReferralCommission === 'function') {
+          const out = await db.reverseReferralCommission({
+            paymentReference,
+            reason,
+            source: `admin_manual:${auth.userId}`,
+          });
+          return res.status(out?.success === false ? 400 : 200).json(out);
+        }
+      }
+
+      // Fallback using caller's verified admin JWT against RPC
+      const rpcRes = await fetch(`${supabaseUrl}/rest/v1/rpc/reverse_referral_commission`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          apikey: supabaseAnonKey,
+          Authorization: req.headers.authorization || `Bearer ${auth.token || ''}`,
+        },
+        body: JSON.stringify({
+          p_payment_reference: paymentReference,
+          p_reason: reason,
+          p_source: `admin_manual:${auth.userId}`,
+        }),
+      });
+      const rpcBody = await rpcRes.json().catch(() => ({ success: false, error: 'RPC reversal failed' }));
+      return res.status(rpcRes.ok ? 200 : rpcRes.status).json(rpcBody);
+    } catch (err: any) {
+      return res.status(500).json({ error: err?.message || 'Failed to reverse referral commission' });
+    }
+  });
 }

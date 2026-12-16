@@ -35,6 +35,7 @@ import AdminRedeemManager from "@/components/AdminRedeemManager";
 import AdminBusinessAgentManager from "@/components/AdminBusinessAgentManager";
 import AdminActivationManager from "@/components/admin/AdminActivationManager";
 import AdminTaskWithdrawals from "@/components/admin/AdminTaskWithdrawals";
+import AdminReferralManager from "@/components/admin/AdminReferralManager";
 import BrandJingleStudio from "@/components/BrandJingleStudio";
 import VixoraBusinessAiAgentModal from "@/components/business/VixoraBusinessAiAgentModal";
 import ErrorBoundary from "@/components/ErrorBoundary";
@@ -108,6 +109,7 @@ const navGroups: NavGroup[] = [
       { id: 'verification', icon: Shield, label: 'Business Verification', sublabel: 'Automated NIN & CAC Engine', color: 'text-white', gradient: 'from-emerald-500 to-teal-600' },
       { id: 'activation-fee', icon: ShieldCheck, label: 'Activation Fee', sublabel: 'Onboarding fee, bonus & overrides', color: 'text-white', gradient: 'from-orange-500 to-amber-600' },
       { id: 'users', icon: Users, label: 'User Management', sublabel: 'Profiles, roles and credits', color: 'text-white', gradient: 'from-orange-500 to-red-600' },
+      { id: 'referrals', icon: Users, label: 'Referral Commissions', sublabel: 'Net-receipt rates, categories & reversals', color: 'text-white', gradient: 'from-emerald-500 to-orange-600' },
       { id: 'contact-gain', icon: Users, label: 'Contact Gain System', sublabel: 'Daily VCF/CSV & Contact Tasks', color: 'text-white', gradient: 'from-orange-500 to-amber-600' },
       { id: 'chat', icon: MessageSquare, label: 'User Chat', sublabel: 'Direct support & messaging', color: 'text-white', gradient: 'from-lime-500 to-green-600' },
       { id: 'notifications', icon: Bell, label: 'Notifications', sublabel: 'Broadcast alerts to users', color: 'text-white', gradient: 'from-yellow-400 to-orange-500' },
@@ -415,6 +417,7 @@ const AdminPage = () => {
       case 'analytics': return <AdminAnalytics />;
       case 'campaign-financials': return <AdminCampaignFinancials />;
       case 'users': return <AdminUserManager />;
+      case 'referrals': return <AdminReferralManager />;
       case 'activation-fee': return <AdminActivationManager />;
       case 'verification':
         return <AdminVerificationManager initialRecordId={verificationProps.initialRecordId} />;

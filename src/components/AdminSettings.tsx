@@ -822,7 +822,7 @@ const AdminSettings = () => {
             <SettingField label="Directory Cost (Credits)" {...field('directory_listing_cost')} type="number" placeholder="0 = free" />
           </div>
           <div className="col-span-2">
-            <SettingField label="Referral % (earned from referred user's credits)" {...field('referral_percentage')} type="number" placeholder="2" />
+            <SettingField label="Referral Commission % (% of Net Receipt after Paystack fees)" {...field('referral_percentage')} type="number" placeholder="5" />
           </div>
           <div className="col-span-2">
             <SettingField label="Syndicate Payout % (rest kept by admin)" {...field('syndicate_payout_percentage')} type="number" placeholder="70" />

@@ -1,5 +1,6 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
 import {
+  extractPaystackGatewayFeeNaira,
   findProfileForPayment,
   normalizePaymentType,
   parsePaystackMetadata,
@@ -87,6 +88,7 @@ Deno.serve(async (req) => {
     const email = txData.customer?.email || null
     const currency = String(txData.currency || 'NGN').toUpperCase()
     const amountNaira = Number(txData.amount) / 100
+    const gatewayFeeNaira = extractPaystackGatewayFeeNaira(txData)
 
     if (currency !== 'NGN' || !Number.isFinite(amountNaira) || amountNaira <= 0) {
       return new Response(
@@ -119,6 +121,7 @@ Deno.serve(async (req) => {
       reference: cleanRef,
       userId: profile.user_id,
       amountNaira,
+      gatewayFeeNaira,
       paymentType,
       metadata,
       source: 'paystack_verify',

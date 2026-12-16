@@ -255,6 +255,16 @@ const STATIC_ADMIN_ENTRIES: SearchEntry[] = [
     color: 'from-orange-500 to-red-600'
   },
   {
+    id: 'referral-commissions',
+    sectionId: 'referrals',
+    title: 'Referral Commissions & Reversals',
+    category: 'USERS & COMMUNITY',
+    description: 'Configure referral %, qualifying categories, view commission records & reverse refunds',
+    keywords: ['referral', 'referrals', 'commission', 'commissions', 'reversal', 'affiliate', 'referral percentage'],
+    icon: Users,
+    color: 'from-emerald-500 to-orange-600'
+  },
+  {
     id: 'contact-gain',
     sectionId: 'contact-gain',
     title: 'Contact Gain System (VCF Drops)',

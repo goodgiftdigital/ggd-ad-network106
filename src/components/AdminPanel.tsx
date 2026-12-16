@@ -42,6 +42,7 @@ import AdminContactGainManager from "@/components/AdminContactGainManager";
 import { AdminVerificationManager } from "@/components/admin/AdminVerificationManager";
 import AdminActivationManager from "@/components/admin/AdminActivationManager";
 import AdminCampaignFinancials from "@/components/admin/AdminCampaignFinancials";
+import AdminReferralManager from "@/components/admin/AdminReferralManager";
 import BrandJingleStudio from "@/components/BrandJingleStudio";
 import { AdminRealtimeSearchBar } from "@/components/admin/AdminRealtimeSearchBar";
 import { MessageSquare, LayoutGrid, Smartphone } from "lucide-react";
@@ -58,6 +59,7 @@ const ADMIN_MODULES = [
   { id: 'notifications', label: 'Push & Alerts', icon: Bell, color: 'from-yellow-500 to-orange-600', badge: 'Banner' },
   { id: 'analytics', label: 'Analytics', icon: TrendingUp, color: 'from-blue-600 to-cyan-600' },
   { id: 'users', label: 'Users & KYC', icon: Users, color: 'from-orange-600 to-red-600' },
+  { id: 'referrals', label: 'Referrals', icon: Users, color: 'from-emerald-600 to-orange-600', badge: 'Net %' },
   { id: 'activation-fee', label: 'Activation Fee', icon: ShieldCheck, color: 'from-orange-500 to-amber-600', badge: 'Onboarding' },
   { id: 'airtime', label: 'Redeem Hub', icon: Smartphone, color: 'from-orange-500 via-amber-500 to-red-600' },
   { id: 'settings', label: 'Settings', icon: Settings, color: 'from-pink-600 to-rose-600' },
@@ -154,6 +156,7 @@ const AdminPanel = () => {
         {activeModule === 'chat' && <AdminChatSystem />}
         {activeModule === 'analytics' && <AdminAnalytics />}
         {activeModule === 'users' && <AdminUserManager />}
+        {activeModule === 'referrals' && <AdminReferralManager />}
         {activeModule === 'activation-fee' && <AdminActivationManager />}
         {activeModule === 'verification' && <AdminVerificationManager />}
         {activeModule === 'contact-gain' && <AdminContactGainManager />}

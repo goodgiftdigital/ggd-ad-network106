@@ -56,6 +56,14 @@ export function parsePaystackMetadata(rawMeta: unknown): Record<string, any> {
   return {}
 }
 
+export function extractPaystackGatewayFeeNaira(paystackTxData: any): number {
+  const rawFeesKobo = paystackTxData?.fees
+  if (typeof rawFeesKobo === 'number' && Number.isFinite(rawFeesKobo) && rawFeesKobo >= 0) {
+    return Math.round((rawFeesKobo / 100) * 100) / 100
+  }
+  return 0
+}
+
 export function normalizePaymentType(rawType?: unknown, metadata?: Record<string, any>): string {
   const candidate = String(rawType || metadata?.type || 'credit_purchase')
     .trim()
@@ -172,6 +180,7 @@ export interface SettlementInput {
   reference: string
   userId: string
   amountNaira: number
+  gatewayFeeNaira?: number
   paymentType: string
   metadata: Record<string, any>
   source: string
@@ -183,6 +192,8 @@ export interface SettlementResult {
   reference: string
   payment_type: string
   amount_naira: number
+  gateway_fee_naira?: number
+  net_amount_naira?: number
   credits_added?: number
   new_credits?: number
   wallet_balance?: number | null
@@ -190,7 +201,282 @@ export interface SettlementResult {
   activated?: boolean
   bonus_credits?: number
   is_verified_business?: boolean
+  referral_commission?: Record<string, any>
   error?: string
+}
+
+const DEFAULT_CATEGORIES: Record<string, boolean> = {
+  naira_wallet_funding: true,
+  advertising_purchases: true,
+  account_activation: true,
+  subscriptions_plans: true,
+  other_paid_services: false,
+}
+
+function mapPaymentTypeToReferralCategory(paymentType: string): string | null {
+  const t = String(paymentType || '').trim().toLowerCase()
+  if (t === 'task_wallet_funding' || t === 'naira_wallet_funding') return 'naira_wallet_funding'
+  if (['ad_extension', 'ad_purchase', 'advertising_purchase', 'banner_ad', 'banner_ad_purchase', 'campaign_funding', 'campaign_payment'].includes(t)) {
+    return 'advertising_purchases'
+  }
+  if (t === 'user_activation' || t === 'account_activation') return 'account_activation'
+  if (['premium_upgrade', 'vendor_upgrade', 'co_owner_upgrade', 'subscription', 'paid_plan'].includes(t)) {
+    return 'subscriptions_plans'
+  }
+  if (['credit_purchase', 'digital_product', 'jingle_purchase', 'other_paid_service'].includes(t)) {
+    return 'other_paid_services'
+  }
+  return null
+}
+
+async function processReferralCommissionFallback(
+  supabase: any,
+  input: {
+    reference: string
+    userId: string
+    paymentType: string
+    amountNaira: number
+    gatewayFeeNaira: number
+    metadata: Record<string, any>
+    source: string
+  }
+): Promise<Record<string, any>> {
+  try {
+    // Prefer DB RPC if it exists independently
+    const { data: rpcRes, error: rpcErr } = await supabase.rpc('process_referral_commission', {
+      p_payment_reference: input.reference,
+      p_paying_user_id: input.userId,
+      p_payment_type: input.paymentType,
+      p_gross_amount_naira: input.amountNaira,
+      p_gateway_fee_naira: input.gatewayFeeNaira,
+      p_metadata: input.metadata || {},
+      p_source: input.source,
+    })
+    if (!rpcErr && rpcRes && typeof rpcRes === 'object') {
+      return rpcRes
+    }
+  } catch {
+    // Fallback below
+  }
+
+  const category = mapPaymentTypeToReferralCategory(input.paymentType)
+  if (!category) return { awarded: false, reason: 'non_qualifying_transaction' }
+
+  const { data: existingComm } = await supabase
+    .from('referral_earnings')
+    .select('id, commission_amount, status')
+    .eq('payment_reference', input.reference)
+    .eq('entry_type', 'commission')
+    .maybeSingle()
+
+  if (existingComm) {
+    return { awarded: false, already_processed: true, earning_id: existingComm.id }
+  }
+
+  const { data: settingsRows } = await supabase
+    .from('app_settings')
+    .select('key, value')
+    .in('key', ['referral_commissions_enabled', 'referral_percentage', 'referral_qualifying_categories'])
+
+  const map: Record<string, string> = {}
+  for (const r of settingsRows || []) {
+    if (r?.key) map[r.key] = String(r.value ?? '')
+  }
+
+  if (['false', '0', 'no', 'off'].includes(String(map.referral_commissions_enabled ?? 'true').toLowerCase())) {
+    return { awarded: false, reason: 'referral_commissions_disabled' }
+  }
+
+  let cats = { ...DEFAULT_CATEGORIES }
+  if (map.referral_qualifying_categories) {
+    try {
+      cats = { ...cats, ...JSON.parse(map.referral_qualifying_categories) }
+    } catch {
+      // keep defaults
+    }
+  }
+  if (!cats[category]) {
+    return { awarded: false, reason: 'category_disabled', payment_category: category }
+  }
+
+  const pct = Math.min(100, Math.max(0, parseFloat(map.referral_percentage || '0') || 0))
+  if (pct <= 0) return { awarded: false, reason: 'zero_referral_percentage' }
+
+  const { data: payer } = await supabase
+    .from('profiles')
+    .select('user_id, referred_by_user_id, referred_by')
+    .eq('user_id', input.userId)
+    .maybeSingle()
+
+  let referrerId: string | null = payer?.referred_by_user_id || null
+  if (!referrerId && payer?.referred_by) {
+    const { data: sp } = await supabase
+      .from('profiles')
+      .select('user_id')
+      .ilike('referral_code', String(payer.referred_by).trim())
+      .neq('user_id', input.userId)
+      .maybeSingle()
+    referrerId = sp?.user_id || null
+  }
+
+  if (!referrerId || referrerId === input.userId) {
+    return { awarded: false, reason: 'no_direct_referrer' }
+  }
+
+  const gross = Math.round(input.amountNaira * 100) / 100
+  const fee = Math.min(gross, Math.max(0, Math.round(input.gatewayFeeNaira * 100) / 100))
+  const net = Math.max(0, Math.round((gross - fee) * 100) / 100)
+  const commission = Math.round(((net * pct) / 100) * 100) / 100
+  if (net <= 0 || commission <= 0) {
+    return { awarded: false, reason: 'zero_net_or_commission' }
+  }
+
+  const { data: inserted, error: insErr } = await supabase
+    .from('referral_earnings')
+    .insert({
+      referrer_id: referrerId,
+      referred_user_id: input.userId,
+      source: category,
+      source_amount: net,
+      credits_earned: 0,
+      payment_reference: input.reference,
+      payment_category: category,
+      payment_type: input.paymentType,
+      gross_amount: gross,
+      gateway_fee: fee,
+      net_amount: net,
+      commission_percentage: pct,
+      commission_amount: commission,
+      status: 'completed',
+      entry_type: 'commission',
+      metadata: { commission_source: input.source },
+    })
+    .select('id')
+    .single()
+
+  if (insErr) {
+    if (insErr.code === '23505') return { awarded: false, already_processed: true }
+    return { awarded: false, reason: insErr.message }
+  }
+
+  const { data: acct } = await supabase
+    .from('referral_accounts')
+    .select('available_balance, total_earned')
+    .eq('user_id', referrerId)
+    .maybeSingle()
+
+  if (acct) {
+    await supabase
+      .from('referral_accounts')
+      .update({
+        available_balance: Math.round((Number(acct.available_balance || 0) + commission) * 100) / 100,
+        total_earned: Math.round((Number(acct.total_earned || 0) + commission) * 100) / 100,
+        updated_at: new Date().toISOString(),
+      })
+      .eq('user_id', referrerId)
+  } else {
+    await supabase.from('referral_accounts').insert({
+      user_id: referrerId,
+      available_balance: commission,
+      pending_balance: 0,
+      total_earned: commission,
+      total_reversed: 0,
+    })
+  }
+
+  await supabase.from('notifications').insert({
+    user_id: referrerId,
+    title: '🤝 Referral Commission Earned!',
+    message: `You earned ₦${commission.toLocaleString()} (${pct}% of ₦${net.toLocaleString()} net) from a direct referral payment.`,
+    type: 'referral',
+    nav_target: 'referrals',
+  })
+
+  return {
+    awarded: true,
+    earning_id: inserted?.id,
+    referrer_id: referrerId,
+    commission_amount: commission,
+    net_amount: net,
+    gateway_fee: fee,
+    payment_category: category,
+  }
+}
+
+export async function reverseReferralCommission(
+  supabase: any,
+  input: { paymentReference: string; reason: string; source: string }
+): Promise<Record<string, any>> {
+  const cleanRef = String(input.paymentReference || '').trim()
+  if (!cleanRef) return { success: false, error: 'Payment reference required' }
+
+  const { data: rpcRes, error: rpcErr } = await supabase.rpc('reverse_referral_commission', {
+    p_payment_reference: cleanRef,
+    p_reason: input.reason || 'Original payment refunded or reversed',
+    p_source: input.source || 'paystack_refund',
+  })
+
+  if (!rpcErr && rpcRes && typeof rpcRes === 'object') {
+    return rpcRes
+  }
+
+  // Fallback if RPC is missing
+  const { data: orig } = await supabase
+    .from('referral_earnings')
+    .select('*')
+    .eq('payment_reference', cleanRef)
+    .eq('entry_type', 'commission')
+    .maybeSingle()
+
+  if (!orig) return { success: true, reversed: false, reason: 'no_commission_for_reference' }
+  if (orig.status === 'reversed') return { success: true, reversed: false, already_reversed: true }
+
+  const amount = Math.max(0, Number(orig.commission_amount || 0))
+  await supabase.from('referral_earnings').insert({
+    referrer_id: orig.referrer_id,
+    referred_user_id: orig.referred_user_id,
+    source: orig.source,
+    source_amount: orig.source_amount,
+    credits_earned: 0,
+    payment_reference: cleanRef,
+    payment_category: orig.payment_category,
+    payment_type: orig.payment_type,
+    gross_amount: orig.gross_amount,
+    gateway_fee: orig.gateway_fee,
+    net_amount: orig.net_amount,
+    commission_percentage: orig.commission_percentage,
+    commission_amount: -amount,
+    status: 'reversed',
+    entry_type: 'reversal_adjustment',
+    parent_earning_id: orig.id,
+    reversal_reason: input.reason,
+    reversed_at: new Date().toISOString(),
+    metadata: { reversal_source: input.source },
+  })
+
+  await supabase
+    .from('referral_earnings')
+    .update({ status: 'reversed', reversal_reason: input.reason, reversed_at: new Date().toISOString() })
+    .eq('id', orig.id)
+
+  const { data: acct } = await supabase
+    .from('referral_accounts')
+    .select('available_balance, total_reversed')
+    .eq('user_id', orig.referrer_id)
+    .maybeSingle()
+
+  if (acct) {
+    await supabase
+      .from('referral_accounts')
+      .update({
+        available_balance: Math.max(0, Math.round((Number(acct.available_balance || 0) - amount) * 100) / 100),
+        total_reversed: Math.round((Number(acct.total_reversed || 0) + amount) * 100) / 100,
+        updated_at: new Date().toISOString(),
+      })
+      .eq('user_id', orig.referrer_id)
+  }
+
+  return { success: true, reversed: true, payment_reference: cleanRef, reversed_amount: amount }
 }
 
 export async function settlePaystackTransaction(
@@ -200,6 +486,15 @@ export async function settlePaystackTransaction(
   const reference = String(input.reference || '').trim()
   const paymentType = normalizePaymentType(input.paymentType, input.metadata)
   const amountNaira = Number(input.amountNaira)
+  const gatewayFeeNaira =
+    typeof input.gatewayFeeNaira === 'number' && Number.isFinite(input.gatewayFeeNaira) && input.gatewayFeeNaira >= 0
+      ? Math.min(amountNaira, Math.round(input.gatewayFeeNaira * 100) / 100)
+      : 0
+
+  // Strip any client-supplied fee key and inject strictly verified server fee
+  const safeMetadata = { ...(input.metadata || {}) }
+  delete safeMetadata.paystack_fee_naira
+  safeMetadata.paystack_fee_naira = gatewayFeeNaira
 
   if (!reference || !input.userId || !Number.isFinite(amountNaira) || amountNaira <= 0) {
     return {
@@ -211,13 +506,13 @@ export async function settlePaystackTransaction(
     }
   }
 
-  // 1. Primary path: atomic Postgres RPC (locks profile row + unique processed_payments claim in one txn)
+  // 1. Primary path: atomic Postgres RPC (locks profile row + unique processed_payments claim + referral commission in one txn)
   const { data: rpcData, error: rpcErr } = await supabase.rpc('settle_paystack_payment', {
     p_reference: reference,
     p_user_id: input.userId,
     p_amount_naira: amountNaira,
     p_payment_type: paymentType,
-    p_metadata: input.metadata || {},
+    p_metadata: safeMetadata,
     p_source: input.source,
   })
 
@@ -228,6 +523,12 @@ export async function settlePaystackTransaction(
       reference: String(rpcData.reference || reference),
       payment_type: String(rpcData.payment_type || paymentType),
       amount_naira: Number(rpcData.amount_naira ?? amountNaira),
+      gateway_fee_naira:
+        typeof rpcData.gateway_fee_naira === 'number' ? rpcData.gateway_fee_naira : gatewayFeeNaira,
+      net_amount_naira:
+        typeof rpcData.net_amount_naira === 'number'
+          ? rpcData.net_amount_naira
+          : Math.max(0, Math.round((amountNaira - gatewayFeeNaira) * 100) / 100),
       credits_added: typeof rpcData.credits_added === 'number' ? rpcData.credits_added : undefined,
       new_credits: typeof rpcData.new_credits === 'number' ? rpcData.new_credits : undefined,
       wallet_balance:
@@ -241,6 +542,7 @@ export async function settlePaystackTransaction(
           ? rpcData.credits_added
           : undefined,
       is_verified_business: Boolean(rpcData.is_verified_business),
+      referral_commission: rpcData.referral_commission || undefined,
       error: rpcData.error,
     }
   }
@@ -391,6 +693,16 @@ export async function settlePaystackTransaction(
         nav_target: 'tasks',
       })
 
+      const refComm = await processReferralCommissionFallback(supabase, {
+        reference,
+        userId: input.userId,
+        paymentType: effectiveType,
+        amountNaira,
+        gatewayFeeNaira,
+        metadata: safeMetadata,
+        source: input.source,
+      })
+
       return {
         success: true,
         already_processed: false,
@@ -403,6 +715,7 @@ export async function settlePaystackTransaction(
         credits_added: bonusCredits,
         new_credits: newCredits,
         is_verified_business: isVerified,
+        referral_commission: refComm,
       }
     }
 
@@ -437,6 +750,16 @@ export async function settlePaystackTransaction(
         nav_target: 'wallet',
       })
 
+      const refComm = await processReferralCommissionFallback(supabase, {
+        reference,
+        userId: input.userId,
+        paymentType: 'task_wallet_funding',
+        amountNaira,
+        gatewayFeeNaira,
+        metadata: safeMetadata,
+        source: input.source,
+      })
+
       return {
         success: true,
         already_processed: false,
@@ -447,11 +770,12 @@ export async function settlePaystackTransaction(
         wallet_balance: nextBalance,
         is_activated: Boolean(profile.is_activated),
         is_verified_business: true,
+        referral_commission: refComm,
       }
     }
 
     if (effectiveType === 'premium_upgrade' || effectiveType === 'vendor_upgrade') {
-      const tier = Math.min(3, Math.max(1, parseInt(String(input.metadata?.tier || '1'), 10) || 1))
+      const tier = Math.min(3, Math.max(1, parseInt(String(safeMetadata?.tier || '1'), 10) || 1))
       const expiresAt = new Date(Date.now() + 30 * 86400000).toISOString()
 
       const { error: roleErr } = await supabase
@@ -470,6 +794,16 @@ export async function settlePaystackTransaction(
         nav_target: 'premium',
       })
 
+      const refComm = await processReferralCommissionFallback(supabase, {
+        reference,
+        userId: input.userId,
+        paymentType: effectiveType,
+        amountNaira,
+        gatewayFeeNaira,
+        metadata: safeMetadata,
+        source: input.source,
+      })
+
       return {
         success: true,
         already_processed: false,
@@ -479,6 +813,7 @@ export async function settlePaystackTransaction(
         new_credits: Number(profile.credits || 0),
         is_activated: Boolean(profile.is_activated),
         is_verified_business: isVerified,
+        referral_commission: refComm,
       }
     }
 
@@ -495,9 +830,9 @@ export async function settlePaystackTransaction(
         .upsert(
           {
             user_id: input.userId,
-            bank_name: String(input.metadata?.bank_name || 'Provided via Checkout'),
-            account_number: String(input.metadata?.account_number || '0000000000'),
-            account_name: String(input.metadata?.account_name || 'GGD Co-Owner Applicant'),
+            bank_name: String(safeMetadata?.bank_name || 'Provided via Checkout'),
+            account_number: String(safeMetadata?.account_number || '0000000000'),
+            account_name: String(safeMetadata?.account_name || 'GGD Co-Owner Applicant'),
             earning_percentage: pct,
             status: 'pending',
           },
@@ -512,6 +847,16 @@ export async function settlePaystackTransaction(
         nav_target: 'upgrade',
       })
 
+      const refComm = await processReferralCommissionFallback(supabase, {
+        reference,
+        userId: input.userId,
+        paymentType: 'co_owner_upgrade',
+        amountNaira,
+        gatewayFeeNaira,
+        metadata: safeMetadata,
+        source: input.source,
+      })
+
       return {
         success: true,
         already_processed: false,
@@ -521,12 +866,13 @@ export async function settlePaystackTransaction(
         new_credits: Number(profile.credits || 0),
         is_activated: Boolean(profile.is_activated),
         is_verified_business: isVerified,
+        referral_commission: refComm,
       }
     }
 
-    if (effectiveType === 'ad_extension') {
-      const adId = typeof input.metadata?.ad_id === 'string' ? input.metadata.ad_id.trim() : ''
-      const days = Math.min(90, Math.max(1, parseInt(String(input.metadata?.days || '7'), 10) || 7))
+    if (['ad_extension', 'ad_purchase', 'banner_ad_purchase', 'campaign_funding'].includes(effectiveType)) {
+      const adId = typeof safeMetadata?.ad_id === 'string' ? safeMetadata.ad_id.trim() : ''
+      const days = Math.min(90, Math.max(1, parseInt(String(safeMetadata?.days || '7'), 10) || 7))
       if (adId) {
         const { data: adRow } = await supabase
           .from('ads')
@@ -553,20 +899,31 @@ export async function settlePaystackTransaction(
       await supabase.from('notifications').insert({
         user_id: input.userId,
         title: '📣 Campaign Extended!',
-        message: `Your advert campaign was extended by ${days} days.`,
+        message: `Your advert campaign was confirmed for ${days} days.`,
         type: 'ad',
         nav_target: 'campaigns',
+      })
+
+      const refComm = await processReferralCommissionFallback(supabase, {
+        reference,
+        userId: input.userId,
+        paymentType: effectiveType,
+        amountNaira,
+        gatewayFeeNaira,
+        metadata: safeMetadata,
+        source: input.source,
       })
 
       return {
         success: true,
         already_processed: false,
         reference,
-        payment_type: 'ad_extension',
+        payment_type: effectiveType,
         amount_naira: amountNaira,
         new_credits: Number(profile.credits || 0),
         is_activated: Boolean(profile.is_activated),
         is_verified_business: isVerified,
+        referral_commission: refComm,
       }
     }
 
@@ -597,6 +954,16 @@ export async function settlePaystackTransaction(
       nav_target: 'wallet',
     })
 
+    const refComm = await processReferralCommissionFallback(supabase, {
+      reference,
+      userId: input.userId,
+      paymentType: 'credit_purchase',
+      amountNaira,
+      gatewayFeeNaira,
+      metadata: safeMetadata,
+      source: input.source,
+    })
+
     return {
       success: true,
       already_processed: false,
@@ -607,6 +974,7 @@ export async function settlePaystackTransaction(
       new_credits: newCredits,
       is_activated: Boolean(profile.is_activated),
       is_verified_business: isVerified,
+      referral_commission: refComm,
     }
   } catch (err) {
     // Release ledger claim if settlement update threw so retries are never blocked

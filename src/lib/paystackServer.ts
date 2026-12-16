@@ -1,5 +1,12 @@
 import crypto from 'crypto';
 import { isBusinessVerified } from './businessAccess';
+import {
+  calculateReferralCommission,
+  extractPaystackGatewayFeeNaira,
+  mapPaymentTypeToReferralCategory,
+  parseReferralSettings,
+  roundCurrencyNaira,
+} from './referralEngine';
 
 export type PaystackFetchFn = typeof fetch;
 
@@ -15,6 +22,8 @@ export interface PaystackSettlementResult {
   reference: string;
   payment_type: string;
   amount_naira: number;
+  gateway_fee_naira?: number;
+  net_amount_naira?: number;
   credits_added?: number;
   new_credits?: number;
   wallet_balance?: number | null;
@@ -22,6 +31,7 @@ export interface PaystackSettlementResult {
   activated?: boolean;
   bonus_credits?: number;
   is_verified_business?: boolean;
+  referral_commission?: Record<string, any>;
   error?: string;
 }
 
@@ -32,10 +42,16 @@ export interface PaystackDbAdapter {
     reference: string;
     userId: string;
     amountNaira: number;
+    gatewayFeeNaira?: number;
     paymentType: string;
     metadata: Record<string, any>;
     source: string;
   }): Promise<PaystackSettlementResult>;
+  reverseReferralCommission?(input: {
+    paymentReference: string;
+    reason: string;
+    source: string;
+  }): Promise<Record<string, any>>;
   completeWithdrawal(input: {
     reference: string;
     transferCode: string | null;
@@ -254,6 +270,7 @@ export async function verifyPaystackPaymentServer(params: {
   const paymentType = normalizePaystackType(metadata.type, metadata);
   const currency = String(txData.currency || 'NGN').toUpperCase();
   const amountNaira = Number(txData.amount) / 100;
+  const gatewayFeeNaira = Math.min(Math.max(0, amountNaira), extractPaystackGatewayFeeNaira(txData));
   const email = txData.customer?.email || null;
 
   if (currency !== 'NGN' || !Number.isFinite(amountNaira) || amountNaira <= 0) {
@@ -278,12 +295,16 @@ export async function verifyPaystackPaymentServer(params: {
     };
   }
 
+  // Overwrite any client-provided fee with strictly verified Paystack server fee
+  const safeMetadata = { ...metadata, paystack_fee_naira: gatewayFeeNaira };
+
   const settlement = await params.db.settlePayment({
     reference: cleanRef,
     userId: profile.user_id,
     amountNaira,
+    gatewayFeeNaira,
     paymentType,
-    metadata,
+    metadata: safeMetadata,
     source: 'paystack_verify',
   });
 
@@ -350,6 +371,7 @@ export async function processPaystackWebhookServer(params: {
     const txStatus = String(data.status || 'success').toLowerCase();
     const currency = String(data.currency || 'NGN').toUpperCase();
     const amountNaira = Number(data.amount) / 100;
+    const gatewayFeeNaira = Math.min(Math.max(0, amountNaira), extractPaystackGatewayFeeNaira(data));
     const metadata = parsePaystackMetadata(data.metadata);
     const paymentType = normalizePaystackType(metadata.type, metadata);
     const email = data.customer?.email || null;
@@ -369,16 +391,39 @@ export async function processPaystackWebhookServer(params: {
       return { status: 200, body: { received: true, matched: false } };
     }
 
+    const safeMetadata = { ...metadata, paystack_fee_naira: gatewayFeeNaira };
+
     const settlement = await params.db.settlePayment({
       reference,
       userId: profile.user_id,
       amountNaira,
+      gatewayFeeNaira,
       paymentType,
-      metadata,
+      metadata: safeMetadata,
       source: 'paystack_webhook',
     });
 
     return { status: 200, body: { received: true, ...settlement } };
+  }
+
+  if (
+    event === 'refund.processed' ||
+    event === 'charge.refund' ||
+    event === 'charge.refund.processed' ||
+    event === 'charge.dispute.create'
+  ) {
+    const paymentReference = String(
+      data.transaction_reference || data.reference || data.transaction?.reference || ''
+    ).trim();
+    if (paymentReference && typeof params.db.reverseReferralCommission === 'function') {
+      const reversal = await params.db.reverseReferralCommission({
+        paymentReference,
+        reason: String(data.customer_note || data.merchant_note || data.reason || `Paystack ${event}`),
+        source: `paystack_webhook:${event}`,
+      });
+      return { status: 200, body: { received: true, event, reversal } };
+    }
+    return { status: 200, body: { received: true, ignored: true } };
   }
 
   return { status: 200, body: { received: true } };
@@ -463,14 +508,272 @@ export function createSupabaseRestPaystackDb(
     }).catch(() => {});
   }
 
+  async function processReferralCommissionRest(input: {
+    reference: string;
+    userId: string;
+    paymentType: string;
+    amountNaira: number;
+    gatewayFeeNaira: number;
+    source: string;
+  }): Promise<Record<string, any>> {
+    const rpcRes = await fetch(`${supabaseUrl}/rest/v1/rpc/process_referral_commission`, {
+      method: 'POST',
+      headers: restHeaders(),
+      body: JSON.stringify({
+        p_payment_reference: input.reference,
+        p_paying_user_id: input.userId,
+        p_payment_type: input.paymentType,
+        p_gross_amount_naira: input.amountNaira,
+        p_gateway_fee_naira: input.gatewayFeeNaira,
+        p_metadata: {},
+        p_source: input.source,
+      }),
+    }).catch(() => null);
+
+    if (rpcRes && rpcRes.ok) {
+      const data = await rpcRes.json().catch(() => null);
+      if (data && typeof data === 'object') return data;
+    }
+
+    const category = mapPaymentTypeToReferralCategory(input.paymentType);
+    if (!category) return { awarded: false, reason: 'non_qualifying_transaction' };
+
+    const existingComm = await readSingle(
+      `referral_earnings?payment_reference=eq.${encodeURIComponent(input.reference)}&entry_type=eq.commission&select=id&limit=1`
+    );
+    if (existingComm) {
+      return { awarded: false, already_processed: true, earning_id: existingComm.id };
+    }
+
+    const settingsRes = await fetch(
+      `${supabaseUrl}/rest/v1/app_settings?key=in.(referral_commissions_enabled,referral_percentage,referral_qualifying_categories)&select=key,value`,
+      { headers: restHeaders() }
+    ).catch(() => null);
+    const settingsRows = settingsRes && settingsRes.ok ? await settingsRes.json().catch(() => []) : [];
+    const parsedSettings = parseReferralSettings(Array.isArray(settingsRows) ? settingsRows : []);
+
+    if (!parsedSettings.enabled) {
+      return { awarded: false, reason: 'referral_commissions_disabled' };
+    }
+    if (!parsedSettings.categories[category]) {
+      return { awarded: false, reason: 'category_disabled', payment_category: category };
+    }
+    if (parsedSettings.percentage <= 0) {
+      return { awarded: false, reason: 'zero_referral_percentage' };
+    }
+
+    const payer = await readSingle(
+      `profiles?user_id=eq.${encodeURIComponent(input.userId)}&select=user_id,referred_by_user_id,referred_by&limit=1`
+    );
+    let referrerId: string | null = payer?.referred_by_user_id || null;
+    if (!referrerId && payer?.referred_by) {
+      const sponsor = await readSingle(
+        `profiles?referral_code=ilike.${encodeURIComponent(String(payer.referred_by).trim())}&user_id=neq.${encodeURIComponent(input.userId)}&select=user_id&limit=1`
+      );
+      referrerId = sponsor?.user_id || null;
+    }
+    if (!referrerId || referrerId === input.userId) {
+      return { awarded: false, reason: 'no_direct_referrer' };
+    }
+
+    const calc = calculateReferralCommission({
+      grossAmountNaira: input.amountNaira,
+      gatewayFeeNaira: input.gatewayFeeNaira,
+      commissionPercentage: parsedSettings.percentage,
+    });
+    if (calc.netAmountNaira <= 0 || calc.commissionAmountNaira <= 0) {
+      return { awarded: false, reason: 'zero_net_or_commission' };
+    }
+
+    const insRes = await fetch(`${supabaseUrl}/rest/v1/referral_earnings`, {
+      method: 'POST',
+      headers: restHeaders({ Prefer: 'return=representation' }),
+      body: JSON.stringify({
+        referrer_id: referrerId,
+        referred_user_id: input.userId,
+        source: category,
+        source_amount: calc.netAmountNaira,
+        credits_earned: 0,
+        payment_reference: input.reference,
+        payment_category: category,
+        payment_type: input.paymentType,
+        gross_amount: calc.grossAmountNaira,
+        gateway_fee: calc.gatewayFeeNaira,
+        net_amount: calc.netAmountNaira,
+        commission_percentage: calc.commissionPercentage,
+        commission_amount: calc.commissionAmountNaira,
+        status: 'completed',
+        entry_type: 'commission',
+        metadata: { commission_source: input.source },
+      }),
+    });
+
+    if (!insRes.ok) {
+      const errTxt = await insRes.text().catch(() => '');
+      if (insRes.status === 409 || errTxt.includes('23505')) {
+        return { awarded: false, already_processed: true };
+      }
+      return { awarded: false, reason: errTxt || 'commission_insert_failed' };
+    }
+
+    const insertedRows = await insRes.json().catch(() => []);
+    const earningId = Array.isArray(insertedRows) ? insertedRows[0]?.id : insertedRows?.id;
+
+    const acct = await readSingle(
+      `referral_accounts?user_id=eq.${encodeURIComponent(referrerId)}&select=available_balance,total_earned&limit=1`
+    );
+    if (acct) {
+      await fetch(`${supabaseUrl}/rest/v1/referral_accounts?user_id=eq.${encodeURIComponent(referrerId)}`, {
+        method: 'PATCH',
+        headers: restHeaders(),
+        body: JSON.stringify({
+          available_balance: roundCurrencyNaira(Number(acct.available_balance || 0) + calc.commissionAmountNaira),
+          total_earned: roundCurrencyNaira(Number(acct.total_earned || 0) + calc.commissionAmountNaira),
+          updated_at: new Date().toISOString(),
+        }),
+      });
+    } else {
+      await fetch(`${supabaseUrl}/rest/v1/referral_accounts`, {
+        method: 'POST',
+        headers: restHeaders(),
+        body: JSON.stringify({
+          user_id: referrerId,
+          available_balance: calc.commissionAmountNaira,
+          pending_balance: 0,
+          total_earned: calc.commissionAmountNaira,
+          total_reversed: 0,
+        }),
+      });
+    }
+
+    await insertNotification({
+      user_id: referrerId,
+      title: '🤝 Referral Commission Earned!',
+      message: `You earned ₦${calc.commissionAmountNaira.toLocaleString()} (${calc.commissionPercentage}% of ₦${calc.netAmountNaira.toLocaleString()} net receipt) from a direct referral payment.`,
+      type: 'referral',
+      nav_target: 'referrals',
+    });
+
+    return {
+      awarded: true,
+      earning_id: earningId,
+      referrer_id: referrerId,
+      commission_amount: calc.commissionAmountNaira,
+      net_amount: calc.netAmountNaira,
+      gateway_fee: calc.gatewayFeeNaira,
+      payment_category: category,
+    };
+  }
+
+  async function reverseReferralCommission(input: {
+    paymentReference: string;
+    reason: string;
+    source: string;
+  }): Promise<Record<string, any>> {
+    const cleanRef = String(input.paymentReference || '').trim();
+    if (!cleanRef) return { success: false, error: 'Payment reference required' };
+
+    const rpcRes = await fetch(`${supabaseUrl}/rest/v1/rpc/reverse_referral_commission`, {
+      method: 'POST',
+      headers: restHeaders(),
+      body: JSON.stringify({
+        p_payment_reference: cleanRef,
+        p_reason: input.reason || 'Original payment refunded or reversed',
+        p_source: input.source || 'paystack_refund',
+      }),
+    }).catch(() => null);
+
+    if (rpcRes && rpcRes.ok) {
+      const data = await rpcRes.json().catch(() => null);
+      if (data && typeof data === 'object') return data;
+    }
+
+    const orig = await readSingle(
+      `referral_earnings?payment_reference=eq.${encodeURIComponent(cleanRef)}&entry_type=eq.commission&select=*&limit=1`
+    );
+    if (!orig) return { success: true, reversed: false, reason: 'no_commission_for_reference' };
+    if (orig.status === 'reversed') {
+      return { success: true, reversed: false, already_reversed: true, payment_reference: cleanRef };
+    }
+
+    const amount = roundCurrencyNaira(Math.max(0, Number(orig.commission_amount || 0)));
+    await fetch(`${supabaseUrl}/rest/v1/referral_earnings`, {
+      method: 'POST',
+      headers: restHeaders(),
+      body: JSON.stringify({
+        referrer_id: orig.referrer_id,
+        referred_user_id: orig.referred_user_id,
+        source: orig.source,
+        source_amount: orig.source_amount,
+        credits_earned: 0,
+        payment_reference: cleanRef,
+        payment_category: orig.payment_category,
+        payment_type: orig.payment_type,
+        gross_amount: orig.gross_amount,
+        gateway_fee: orig.gateway_fee,
+        net_amount: orig.net_amount,
+        commission_percentage: orig.commission_percentage,
+        commission_amount: -amount,
+        status: 'reversed',
+        entry_type: 'reversal_adjustment',
+        parent_earning_id: orig.id,
+        reversal_reason: input.reason,
+        reversed_at: new Date().toISOString(),
+        metadata: { reversal_source: input.source },
+      }),
+    });
+
+    await fetch(`${supabaseUrl}/rest/v1/referral_earnings?id=eq.${encodeURIComponent(orig.id)}`, {
+      method: 'PATCH',
+      headers: restHeaders(),
+      body: JSON.stringify({
+        status: 'reversed',
+        reversal_reason: input.reason,
+        reversed_at: new Date().toISOString(),
+      }),
+    });
+
+    const acct = await readSingle(
+      `referral_accounts?user_id=eq.${encodeURIComponent(orig.referrer_id)}&select=available_balance,total_reversed&limit=1`
+    );
+    if (acct) {
+      await fetch(`${supabaseUrl}/rest/v1/referral_accounts?user_id=eq.${encodeURIComponent(orig.referrer_id)}`, {
+        method: 'PATCH',
+        headers: restHeaders(),
+        body: JSON.stringify({
+          available_balance: roundCurrencyNaira(Math.max(0, Number(acct.available_balance || 0) - amount)),
+          total_reversed: roundCurrencyNaira(Number(acct.total_reversed || 0) + amount),
+          updated_at: new Date().toISOString(),
+        }),
+      });
+    }
+
+    return {
+      success: true,
+      reversed: true,
+      payment_reference: cleanRef,
+      reversed_amount: amount,
+    };
+  }
+
   async function settlePayment(input: {
     reference: string;
     userId: string;
     amountNaira: number;
+    gatewayFeeNaira?: number;
     paymentType: string;
     metadata: Record<string, any>;
     source: string;
   }): Promise<PaystackSettlementResult> {
+    const gatewayFeeNaira = roundCurrencyNaira(
+      typeof input.gatewayFeeNaira === 'number' && Number.isFinite(input.gatewayFeeNaira) && input.gatewayFeeNaira >= 0
+        ? Math.min(input.amountNaira, input.gatewayFeeNaira)
+        : 0
+    );
+    const safeMetadata = { ...(input.metadata || {}) };
+    delete safeMetadata.paystack_fee_naira;
+    safeMetadata.paystack_fee_naira = gatewayFeeNaira;
+
     // 1. Try atomic Postgres RPC first
     const rpcRes = await fetch(`${supabaseUrl}/rest/v1/rpc/settle_paystack_payment`, {
       method: 'POST',
@@ -480,7 +783,7 @@ export function createSupabaseRestPaystackDb(
         p_user_id: input.userId,
         p_amount_naira: input.amountNaira,
         p_payment_type: input.paymentType,
-        p_metadata: input.metadata || {},
+        p_metadata: safeMetadata,
         p_source: input.source,
       }),
     });
@@ -494,6 +797,12 @@ export function createSupabaseRestPaystackDb(
           reference: String(data.reference || input.reference),
           payment_type: String(data.payment_type || input.paymentType),
           amount_naira: Number(data.amount_naira ?? input.amountNaira),
+          gateway_fee_naira:
+            typeof data.gateway_fee_naira === 'number' ? data.gateway_fee_naira : gatewayFeeNaira,
+          net_amount_naira:
+            typeof data.net_amount_naira === 'number'
+              ? data.net_amount_naira
+              : roundCurrencyNaira(Math.max(0, input.amountNaira - gatewayFeeNaira)),
           credits_added: typeof data.credits_added === 'number' ? data.credits_added : undefined,
           new_credits: typeof data.new_credits === 'number' ? data.new_credits : undefined,
           wallet_balance:
@@ -507,6 +816,7 @@ export function createSupabaseRestPaystackDb(
               ? data.credits_added
               : undefined,
           is_verified_business: Boolean(data.is_verified_business),
+          referral_commission: data.referral_commission || undefined,
           error: data.error,
         };
       }
@@ -576,7 +886,7 @@ export function createSupabaseRestPaystackDb(
         amount: input.amountNaira,
         payment_type: effectiveType,
         metadata: {
-          ...(input.metadata || {}),
+          ...safeMetadata,
           settlement_source: input.source,
           ...(input.paymentType === 'task_wallet_funding' && !verifiedBusiness
             ? {
@@ -657,18 +967,30 @@ export function createSupabaseRestPaystackDb(
           nav_target: 'tasks',
         });
 
+        const referral_commission = await processReferralCommissionRest({
+          reference: input.reference,
+          userId: input.userId,
+          paymentType: effectiveType,
+          amountNaira: input.amountNaira,
+          gatewayFeeNaira,
+          source: input.source,
+        });
+
         return {
           success: true,
           already_processed: false,
           reference: input.reference,
           payment_type: 'user_activation',
           amount_naira: input.amountNaira,
+          gateway_fee_naira: gatewayFeeNaira,
+          net_amount_naira: roundCurrencyNaira(Math.max(0, input.amountNaira - gatewayFeeNaira)),
           activated: true,
           is_activated: true,
           bonus_credits: bonusCredits,
           credits_added: bonusCredits,
           new_credits: newCredits,
           is_verified_business: verifiedBusiness,
+          referral_commission,
         };
       }
 
@@ -710,21 +1032,33 @@ export function createSupabaseRestPaystackDb(
           nav_target: 'wallet',
         });
 
+        const referral_commission = await processReferralCommissionRest({
+          reference: input.reference,
+          userId: input.userId,
+          paymentType: 'task_wallet_funding',
+          amountNaira: input.amountNaira,
+          gatewayFeeNaira,
+          source: input.source,
+        });
+
         return {
           success: true,
           already_processed: false,
           reference: input.reference,
           payment_type: 'task_wallet_funding',
           amount_naira: input.amountNaira,
+          gateway_fee_naira: gatewayFeeNaira,
+          net_amount_naira: roundCurrencyNaira(Math.max(0, input.amountNaira - gatewayFeeNaira)),
           new_credits: Number(profile.credits || 0),
           wallet_balance: nextBalance,
           is_activated: Boolean(profile.is_activated),
           is_verified_business: true,
+          referral_commission,
         };
       }
 
       if (effectiveType === 'premium_upgrade' || effectiveType === 'vendor_upgrade') {
-        const tier = Math.min(3, Math.max(1, parseInt(String(input.metadata?.tier || '1'), 10) || 1));
+        const tier = Math.min(3, Math.max(1, parseInt(String(safeMetadata?.tier || '1'), 10) || 1));
         const expiresAt = new Date(Date.now() + 30 * 86400000).toISOString();
         const roleRes = await fetch(`${supabaseUrl}/rest/v1/user_roles?on_conflict=user_id,role`, {
           method: 'POST',
@@ -746,15 +1080,27 @@ export function createSupabaseRestPaystackDb(
           nav_target: 'premium',
         });
 
+        const referral_commission = await processReferralCommissionRest({
+          reference: input.reference,
+          userId: input.userId,
+          paymentType: effectiveType,
+          amountNaira: input.amountNaira,
+          gatewayFeeNaira,
+          source: input.source,
+        });
+
         return {
           success: true,
           already_processed: false,
           reference: input.reference,
           payment_type: effectiveType,
           amount_naira: input.amountNaira,
+          gateway_fee_naira: gatewayFeeNaira,
+          net_amount_naira: roundCurrencyNaira(Math.max(0, input.amountNaira - gatewayFeeNaira)),
           new_credits: Number(profile.credits || 0),
           is_activated: Boolean(profile.is_activated),
           is_verified_business: verifiedBusiness,
+          referral_commission,
         };
       }
 
@@ -766,9 +1112,9 @@ export function createSupabaseRestPaystackDb(
           headers: restHeaders({ Prefer: 'resolution=ignore-duplicates,return=minimal' }),
           body: JSON.stringify({
             user_id: input.userId,
-            bank_name: String(input.metadata?.bank_name || 'Provided via Checkout'),
-            account_number: String(input.metadata?.account_number || '0000000000'),
-            account_name: String(input.metadata?.account_name || 'GGD Co-Owner Applicant'),
+            bank_name: String(safeMetadata?.bank_name || 'Provided via Checkout'),
+            account_number: String(safeMetadata?.account_number || '0000000000'),
+            account_name: String(safeMetadata?.account_name || 'GGD Co-Owner Applicant'),
             earning_percentage: pct,
             status: 'pending',
           }),
@@ -782,21 +1128,33 @@ export function createSupabaseRestPaystackDb(
           nav_target: 'upgrade',
         });
 
+        const referral_commission = await processReferralCommissionRest({
+          reference: input.reference,
+          userId: input.userId,
+          paymentType: 'co_owner_upgrade',
+          amountNaira: input.amountNaira,
+          gatewayFeeNaira,
+          source: input.source,
+        });
+
         return {
           success: true,
           already_processed: false,
           reference: input.reference,
           payment_type: 'co_owner_upgrade',
           amount_naira: input.amountNaira,
+          gateway_fee_naira: gatewayFeeNaira,
+          net_amount_naira: roundCurrencyNaira(Math.max(0, input.amountNaira - gatewayFeeNaira)),
           new_credits: Number(profile.credits || 0),
           is_activated: Boolean(profile.is_activated),
           is_verified_business: verifiedBusiness,
+          referral_commission,
         };
       }
 
-      if (effectiveType === 'ad_extension') {
-        const adId = typeof input.metadata?.ad_id === 'string' ? input.metadata.ad_id.trim() : '';
-        const days = Math.min(90, Math.max(1, parseInt(String(input.metadata?.days || '7'), 10) || 7));
+      if (['ad_extension', 'ad_purchase', 'banner_ad_purchase', 'campaign_funding'].includes(effectiveType)) {
+        const adId = typeof safeMetadata?.ad_id === 'string' ? safeMetadata.ad_id.trim() : '';
+        const days = Math.min(90, Math.max(1, parseInt(String(safeMetadata?.days || '7'), 10) || 7));
         if (adId) {
           const adRow = await readSingle(
             `ads?id=eq.${encodeURIComponent(adId)}&user_id=eq.${encodeURIComponent(input.userId)}&select=id,expires_at&limit=1`
@@ -820,21 +1178,33 @@ export function createSupabaseRestPaystackDb(
 
         await insertNotification({
           user_id: input.userId,
-          title: '📣 Campaign Extended!',
-          message: `Your advert campaign was extended by ${days} days.`,
+          title: '📣 Campaign Confirmed!',
+          message: `Your advert campaign was confirmed for ${days} days.`,
           type: 'ad',
           nav_target: 'campaigns',
+        });
+
+        const referral_commission = await processReferralCommissionRest({
+          reference: input.reference,
+          userId: input.userId,
+          paymentType: effectiveType,
+          amountNaira: input.amountNaira,
+          gatewayFeeNaira,
+          source: input.source,
         });
 
         return {
           success: true,
           already_processed: false,
           reference: input.reference,
-          payment_type: 'ad_extension',
+          payment_type: effectiveType,
           amount_naira: input.amountNaira,
+          gateway_fee_naira: gatewayFeeNaira,
+          net_amount_naira: roundCurrencyNaira(Math.max(0, input.amountNaira - gatewayFeeNaira)),
           new_credits: Number(profile.credits || 0),
           is_activated: Boolean(profile.is_activated),
           is_verified_business: verifiedBusiness,
+          referral_commission,
         };
       }
 
@@ -863,16 +1233,28 @@ export function createSupabaseRestPaystackDb(
         nav_target: 'wallet',
       });
 
+      const referral_commission = await processReferralCommissionRest({
+        reference: input.reference,
+        userId: input.userId,
+        paymentType: 'credit_purchase',
+        amountNaira: input.amountNaira,
+        gatewayFeeNaira,
+        source: input.source,
+      });
+
       return {
         success: true,
         already_processed: false,
         reference: input.reference,
         payment_type: 'credit_purchase',
         amount_naira: input.amountNaira,
+        gateway_fee_naira: gatewayFeeNaira,
+        net_amount_naira: roundCurrencyNaira(Math.max(0, input.amountNaira - gatewayFeeNaira)),
         credits_added: creditsToAdd,
         new_credits: newCredits,
         is_activated: Boolean(profile.is_activated),
         is_verified_business: verifiedBusiness,
+        referral_commission,
       };
     } catch (err) {
       await fetch(
@@ -909,6 +1291,7 @@ export function createSupabaseRestPaystackDb(
     isVerifiedBusiness,
     findProfile,
     settlePayment,
+    reverseReferralCommission,
     completeWithdrawal,
   };
 }

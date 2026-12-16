@@ -1,9 +1,11 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
 import {
+  extractPaystackGatewayFeeNaira,
   findProfileForPayment,
   normalizePaymentType,
   parsePaystackMetadata,
   resolvePaystackSecretKey,
+  reverseReferralCommission,
   settlePaystackTransaction,
   verifyPaystackSignature,
 } from '../_shared/paystackSettlement.ts'
@@ -92,6 +94,7 @@ Deno.serve(async (req) => {
       const status = String(data.status || 'success').toLowerCase()
       const currency = String(data.currency || 'NGN').toUpperCase()
       const amountNaira = Number(data.amount) / 100
+      const gatewayFeeNaira = extractPaystackGatewayFeeNaira(data)
       const metadata = parsePaystackMetadata(data.metadata)
       const paymentType = normalizePaymentType(metadata?.type, metadata)
       const email = data.customer?.email || null
@@ -116,12 +119,36 @@ Deno.serve(async (req) => {
         reference,
         userId: profile.user_id,
         amountNaira,
+        gatewayFeeNaira,
         paymentType,
         metadata,
         source: 'paystack_webhook',
       })
 
       return new Response(JSON.stringify({ received: true, ...settlement }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      })
+    }
+
+    // 3. Handle Refunds & Chargebacks idempotently (reverse referral commission via adjustment record)
+    if (
+      event === 'refund.processed' ||
+      event === 'charge.refund' ||
+      event === 'charge.refund.processed' ||
+      event === 'charge.dispute.create'
+    ) {
+      const txReference = String(data.transaction_reference || data.transaction?.reference || data.reference || '').trim()
+      const reason = String(data.merchant_note || data.reason || `Paystack event: ${event}`)
+      const reversal = txReference
+        ? await reverseReferralCommission(supabase, {
+            paymentReference: txReference,
+            reason,
+            source: `paystack_webhook:${event}`,
+          })
+        : { success: true, reversed: false, reason: 'missing_reference' }
+
+      return new Response(JSON.stringify({ received: true, reversal }), {
         status: 200,
         headers: { 'Content-Type': 'application/json' },
       })
